@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monolith</title>
+  <link rel="icon" type="image/png" href="/icon.png?v=11" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=11" />
+  <link rel="stylesheet" href="/styles.css?v=12" />
+</head>
+<body>
+  <!-- Desktop Client Top Bar -->
+  <header id="topbar" class="topbar">
+    <div class="topbar-left">
+      <button id="brand-btn" class="brand" title="Página Inicial da Biblioteca">
+        <span class="brand-icon" aria-hidden="true">
+          <img src="/icon.png?v=11" alt="" class="brand-icon-img" />
+        </span>
+        <span class="brand-text">MONOLITH</span>
+      </button>
+
+      <nav class="main-nav" aria-label="Navegação principal">
+        <button class="main-tab active" data-tab="library">BIBLIOTECA</button>
+        <button class="main-tab" data-tab="emulators">EMULADORES</button>
+        <button class="main-tab" data-tab="manage">GERENCIAR</button>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <label id="fullscreen-toggle-label" class="fs-checkbox-pill active" title="Abrir jogos em tela cheia automaticamente ao clicar em Jogar">
+        <input type="checkbox" id="fullscreen-toggle" checked />
+        <span class="fs-check-indicator" aria-hidden="true">
+          <svg viewBox="0 0 12 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="1.5 5.2 4.5 8.2 10.5 1.8"></polyline>
+          </svg>
+        </span>
+        <span>Iniciar em Tela Cheia</span>
+      </label>
+
+      <button id="appearance-btn" class="icon-btn" title="Temas, tamanho dos cards e sons de navegação">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="13.5" cy="6.5" r="1"></circle>
+          <circle cx="17.5" cy="10.5" r="1"></circle>
+          <circle cx="8.5" cy="7.5" r="1"></circle>
+          <circle cx="6.5" cy="12.5" r="1"></circle>
+          <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
+        </svg>
+      </button>
+
+      <button id="app-fullscreen-btn" class="icon-btn" title="Colocar o Monolith em tela cheia (F11 / Y no controle)">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <polyline points="9 21 3 21 3 15"></polyline>
+          <line x1="21" y1="3" x2="14" y2="10"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+      </button>
+
+      <button id="rescan-btn" class="icon-btn" title="Atualizar biblioteca e buscar capas faltantes">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <polyline points="1 20 1 14 7 14"></polyline>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace Shell -->
+  <div id="app-shell" class="app-shell">
+    <!-- Steam-style Fixed Left Sidebar (visible on BIBLIOTECA tab) -->
+    <aside id="library-sidebar" class="sidebar">
+      <div class="sidebar-top-nav">
+        <button id="sidebar-home-btn" class="sidebar-nav-btn active" title="Página Inicial da Biblioteca">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+          <span>Início</span>
+        </button>
+        <button id="sidebar-lists-btn" class="sidebar-nav-btn" title="Minhas Listas e Coleções">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+          </svg>
+          <span>Minhas Listas</span>
+        </button>
+      </div>
+
+      <div class="sidebar-controls">
+        <div class="sidebar-search">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="sidebar-search-input" type="text" placeholder="Filtrar jogos (/)..." autocomplete="off" />
+          <button id="sidebar-search-clear" class="search-clear hidden" title="Limpar filtro">✕</button>
+        </div>
+
+        <div class="sidebar-group-switch" role="group" aria-label="Agrupar biblioteca">
+          <button class="group-tab active" data-sidebar-group="consoles">Consoles</button>
+          <button class="group-tab" data-sidebar-group="lists">Listas</button>
+        </div>
+      </div>
+
+      <div id="sidebar-tree" class="sidebar-tree"></div>
+    </aside>
+
+    <!-- Scrollable Right Main Canvas -->
+    <main id="main-canvas" class="main-canvas">
+      <div class="loading-screen">
+        <div class="spinner"></div>
+        <p>Carregando sua biblioteca...</p>
+      </div>
+    </main>
+  </div>
+
+  <!-- Add Game To Lists Picker Modal -->
+  <div id="list-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-compact">
+      <button id="list-picker-close" class="modal-close" title="Fechar (Esc)">✕</button>
+      <div class="modal-compact-header">
+        <h3>Adicionar às Listas</h3>
+        <p id="list-picker-game-title" class="modal-subtitle"></p>
+      </div>
+      <div id="list-picker-items" class="list-picker-items"></div>
+      <form id="list-picker-quick-form" class="quick-create-list-form">
+        <input id="list-picker-new-name" type="text" maxlength="50" placeholder="Criar nova lista (ex: Quero Jogar)..." autocomplete="off" />
+        <button type="submit" class="btn btn-neutral-strong">Criar e adicionar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create / Edit Custom List Modal -->
+  <div id="list-editor-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-compact">
+      <button id="list-editor-close" class="modal-close" title="Fechar (Esc)">✕</button>
+      <div class="modal-compact-header">
+        <h3 id="list-editor-heading">Nova Lista</h3>
+        <p class="modal-subtitle">Organize seus jogos em coleções personalizadas.</p>
+      </div>
+      <form id="list-editor-form" class="list-editor-form">
+        <div class="form-field">
+          <label for="list-editor-name">Nome da Lista</label>
+          <input id="list-editor-name" type="text" maxlength="50" placeholder="Ex: Finalizados, Clássicos, 100%..." required autocomplete="off" />
+        </div>
+        <div class="form-field">
+          <label>Ícone</label>
+          <div id="list-icon-picker" class="picker-row"></div>
+        </div>
+        <div class="form-field">
+          <label>Cor</label>
+          <div id="list-color-picker" class="picker-row"></div>
+        </div>
+        <div class="list-editor-actions">
+          <button type="button" id="list-editor-cancel" class="btn btn-ghost">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="list-editor-submit">Criar Lista</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Integrate / Change Emulator Modal -->
+  <div id="emu-integrate-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-integrate">
+      <button id="emu-integrate-close" class="modal-close" title="Fechar (Esc)">✕</button>
+      <div class="modal-compact-header">
+        <h3 id="emu-integrate-heading">Integrar Emulador</h3>
+        <p id="emu-integrate-sub" class="modal-subtitle"></p>
+      </div>
+
+      <div class="emu-pick-actions">
+        <button type="button" id="emu-pick-archive-btn" class="btn btn-primary">
+          📦 Selecionar .zip / .7z do Emulador
+        </button>
+        <button type="button" id="emu-pick-exe-btn" class="btn btn-ghost">
+          📄 Escolher .exe já extraído
+        </button>
+        <button type="button" id="emu-open-dir-btn" class="btn btn-ghost">
+          📁 Abrir pasta do emulador
+        </button>
+      </div>
+
+      <div id="emu-extract-status" class="emu-extract-status hidden"></div>
+
+      <div id="emu-candidates-section" class="emu-candidates-section hidden">
+        <label class="field-label">Executáveis encontrados (selecione o principal):</label>
+        <div id="emu-candidates-list" class="emu-candidates-list"></div>
+      </div>
+
+      <form id="emu-link-form" class="list-editor-form hidden">
+        <div class="form-field">
+          <label for="emu-link-name">Nome do Emulador</label>
+          <input id="emu-link-name" type="text" maxlength="60" placeholder="Ex: melonDS, Azahar, Cemu..." required autocomplete="off" />
+        </div>
+        <div class="form-field">
+          <label>Executável selecionado</label>
+          <div id="emu-link-exe-preview" class="path-preview"></div>
+        </div>
+        <details class="advanced-details">
+          <summary>Opções avançadas (argumentos de linha de comando)</summary>
+          <div class="advanced-fields">
+            <div class="form-field">
+              <label for="emu-link-args">Argumentos (Modo Janela)</label>
+              <input id="emu-link-args" type="text" placeholder="{rom}" autocomplete="off" />
+            </div>
+            <div class="form-field">
+              <label for="emu-link-fs-args">Argumentos (Tela Cheia)</label>
+              <input id="emu-link-fs-args" type="text" placeholder="-f {rom}" autocomplete="off" />
+            </div>
+            <p class="field-hint">Use <code>{rom}</code> onde o caminho do jogo deve ser inserido.</p>
+          </div>
+        </details>
+        <div class="list-editor-actions">
+          <button type="button" id="emu-link-cancel" class="btn btn-ghost">Cancelar</button>
+          <button type="submit" class="btn btn-play" id="emu-link-submit">Salvar e Integrar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create New Console / Emulator Modal -->
+  <div id="create-console-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-integrate">
+      <button id="create-console-close" class="modal-close" title="Fechar (Esc)">✕</button>
+      <div class="modal-compact-header">
+        <h3>Criar Emulador / Console</h3>
+        <p class="modal-subtitle">Escolha um console pronto ou crie um personalizado. A pasta <strong>Jogos</strong> será criada automaticamente.</p>
+      </div>
+
+      <form id="create-console-form" class="list-editor-form">
+        <div class="form-field">
+          <label>Consoles prontos</label>
+          <div id="console-presets-grid" class="presets-pick-grid"></div>
+        </div>
+
+        <div id="custom-console-fields" class="custom-console-fields hidden">
+          <div class="form-field">
+            <label for="custom-console-name">Nome do Console / Emulador</label>
+            <input id="custom-console-name" type="text" maxlength="55" placeholder="Ex: Atari Jaguar, Neo Geo..." autocomplete="off" />
+          </div>
+          <div class="form-field">
+            <label>Cor de destaque</label>
+            <div id="custom-console-colors" class="picker-row"></div>
+          </div>
+        </div>
+
+        <div class="list-editor-actions">
+          <button type="button" id="create-console-cancel" class="btn btn-ghost">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="create-console-submit">Criar Emulador</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Appearance, Themes & Sound Modal -->
+  <div id="appearance-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-integrate">
+      <button id="appearance-close" class="modal-close" title="Fechar (Esc)">✕</button>
+      <div class="modal-compact-header">
+        <h3>Aparência & Sons</h3>
+        <p class="modal-subtitle">Personalize o tema, o tamanho dos cards e os efeitos sonoros do Monolith.</p>
+      </div>
+
+      <div class="list-editor-form">
+        <div class="form-field">
+          <label>Tema visual</label>
+          <div id="theme-picker-grid" class="theme-picker-grid">
+            <button type="button" class="theme-card" data-pick-theme="graphite">
+              <span class="theme-preview tp-graphite"></span>
+              <span class="theme-label">Grafite Neutro</span>
+            </button>
+            <button type="button" class="theme-card" data-pick-theme="oled">
+              <span class="theme-preview tp-oled"></span>
+              <span class="theme-label">OLED Preto Puro</span>
+            </button>
+            <button type="button" class="theme-card" data-pick-theme="steam">
+              <span class="theme-preview tp-steam"></span>
+              <span class="theme-label">Azul Steam</span>
+            </button>
+            <button type="button" class="theme-card" data-pick-theme="retro">
+              <span class="theme-preview tp-retro"></span>
+              <span class="theme-label">Retrô Arcade</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>Tamanho dos cards na biblioteca</label>
+          <div class="segmented-control" id="card-size-picker">
+            <button type="button" class="seg-btn" data-pick-cardsize="sm">Pequeno (P)</button>
+            <button type="button" class="seg-btn" data-pick-cardsize="md">Médio (M)</button>
+            <button type="button" class="seg-btn" data-pick-cardsize="lg">Grande (G)</button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>Sons de navegação estilo console</label>
+          <div class="segmented-control" id="sound-profile-picker">
+            <button type="button" class="seg-btn" data-pick-sound="off">Desligado</button>
+            <button type="button" class="seg-btn" data-pick-sound="switch">Switch</button>
+            <button type="button" class="seg-btn" data-pick-sound="ps5">PS5</button>
+          </div>
+        </div>
+
+        <div class="form-field" id="sound-volume-field">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label for="sound-volume-slider">Volume dos efeitos</label>
+            <span id="sound-volume-value" class="modal-subtitle">45%</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <input id="sound-volume-slider" type="range" min="5" max="100" step="5" value="45" style="flex:1; accent-color:#22c55e; cursor:pointer;" />
+            <button type="button" id="sound-test-btn" class="btn btn-ghost">🔊 Testar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screenshot Fullscreen Lightbox -->
+  <div id="shot-lightbox" class="lightbox-backdrop hidden" role="dialog" aria-modal="true">
+    <button id="shot-lightbox-close" class="modal-close lightbox-close" title="Fechar (Esc)">✕</button>
+    <button id="shot-lightbox-prev" class="lightbox-arrow left" title="Anterior">‹</button>
+    <div class="lightbox-stage">
+      <img id="shot-lightbox-img" src="" alt="Screenshot" />
+      <div class="lightbox-bar">
+        <span id="shot-lightbox-meta" class="lightbox-meta"></span>
+        <div class="lightbox-actions">
+          <button id="shot-lightbox-banner" class="btn btn-primary">🖼️ Usar como Banner de fundo</button>
+          <button id="shot-lightbox-delete" class="btn btn-ghost danger">Excluir</button>
+        </div>
+      </div>
+    </div>
+    <button id="shot-lightbox-next" class="lightbox-arrow right" title="Próxima">›</button>
+  </div>
+
+  <!-- Discreet Gamepad HUD (visible only when controller is connected) -->
+  <div id="gamepad-hud" class="gamepad-hud hidden">
+    <span class="gp-hud-pill"><span class="gp-hud-dot"></span> 🎮 <span id="gamepad-hud-name">Controle conectado</span></span>
+    <span class="gp-hud-hints">
+      <span><b>D-Pad</b> Navegar</span>
+      <span><b>A / ✕</b> Abrir</span>
+      <span><b>B / ○</b> Voltar</span>
+      <span><b>X / □</b> Jogar</span>
+      <span><b>LB / RB</b> Abas</span>
+      <span><b>Y / △</b> Tela Cheia</span>
+    </span>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/sounds.js?v=12"></script>
+  <script src="/app.js?v=12"></script>
+  <script src="/gamepad.js?v=12"></script>
+</body>
+</html>

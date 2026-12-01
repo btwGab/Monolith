@@ -1,0 +1,43 @@
+# Dados locais do usuário (configuração pessoal, histórico, listas, capas em cache, saves, prints e perfil do navegador)
+data/
+
+# Cache Python e atalhos Windows com caminhos absolutos
+__pycache__/
+*.pyc
+*.pyo
+*.lnk
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Proteção extra: nunca enviar ROMs, ISOs, emuladores, saves ou arquivos compactados
+*.rom
+*.iso
+*.rvz
+*.wbfs
+*.nsp
+*.xci
+*.nsz
+*.cia
+*.3ds
+*.nds
+*.gba
+*.gbc
+*.gb
+*.sfc
+*.smc
+*.nes
+*.n64
+*.z64
+*.v64
+*.chd
+*.cso
+*.bin
+*.cue
+*.sav
+*.srm
+*.exe
+*.dll
+*.zip
+*.7z
+*.rar

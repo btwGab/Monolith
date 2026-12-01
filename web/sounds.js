@@ -1,0 +1,108 @@
+/* Zero-dependency Web Audio API console UI sound engine (Switch & PS5 inspired) */
+(() => {
+  let ctx = null;
+  let profile = "switch"; // off | switch | ps5
+  let masterVolume = 0.45;
+
+  function ensureCtx() {
+    if (profile === "off") return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+    }
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  }
+
+  function tone(c, { type = "sine", freq = 500, endFreq = null, dur = 0.06, gain = 0.14, delay = 0 }) {
+    const t0 = c.currentTime + delay;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + dur);
+    }
+    const peak = Math.max(0.0001, gain * masterVolume);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(peak, t0 + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    osc.connect(g);
+    g.connect(c.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.015);
+  }
+
+  function play(kind = "select") {
+    const c = ensureCtx();
+    if (!c) return;
+
+    try {
+      if (profile === "switch") {
+        // Tactile Nintendo Switch-inspired crisp pops & wooden clicks
+        switch (kind) {
+          case "move":
+            tone(c, { type: "triangle", freq: 520, endFreq: 380, dur: 0.032, gain: 0.12 });
+            break;
+          case "select":
+            tone(c, { type: "sine", freq: 680, endFreq: 960, dur: 0.055, gain: 0.16 });
+            tone(c, { type: "triangle", freq: 1020, endFreq: 1320, dur: 0.045, gain: 0.08, delay: 0.025 });
+            break;
+          case "back":
+            tone(c, { type: "sine", freq: 440, endFreq: 260, dur: 0.055, gain: 0.14 });
+            break;
+          case "tab":
+            tone(c, { type: "triangle", freq: 620, endFreq: 780, dur: 0.045, gain: 0.13 });
+            break;
+          case "toggle":
+            tone(c, { type: "sine", freq: 740, endFreq: 560, dur: 0.04, gain: 0.12 });
+            break;
+          case "play":
+            // Signature Switch "click-snap" launch confirmation
+            tone(c, { type: "triangle", freq: 587, endFreq: 880, dur: 0.07, gain: 0.18 });
+            tone(c, { type: "sine", freq: 1175, endFreq: 1568, dur: 0.11, gain: 0.14, delay: 0.055 });
+            break;
+        }
+      } else if (profile === "ps5") {
+        // Airy PS5-inspired glassy harmonic chimes
+        switch (kind) {
+          case "move":
+            tone(c, { type: "sine", freq: 392, endFreq: 440, dur: 0.045, gain: 0.1 });
+            break;
+          case "select":
+            tone(c, { type: "sine", freq: 523.25, endFreq: 523.25, dur: 0.1, gain: 0.13 });
+            tone(c, { type: "sine", freq: 783.99, endFreq: 783.99, dur: 0.13, gain: 0.1, delay: 0.025 });
+            break;
+          case "back":
+            tone(c, { type: "sine", freq: 392, endFreq: 293.66, dur: 0.09, gain: 0.12 });
+            break;
+          case "tab":
+            tone(c, { type: "sine", freq: 493.88, endFreq: 587.33, dur: 0.08, gain: 0.11 });
+            break;
+          case "toggle":
+            tone(c, { type: "sine", freq: 659.25, endFreq: 587.33, dur: 0.06, gain: 0.1 });
+            break;
+          case "play":
+            tone(c, { type: "sine", freq: 440, endFreq: 440, dur: 0.14, gain: 0.14 });
+            tone(c, { type: "sine", freq: 659.25, endFreq: 659.25, dur: 0.18, gain: 0.12, delay: 0.045 });
+            tone(c, { type: "sine", freq: 880, endFreq: 880, dur: 0.24, gain: 0.1, delay: 0.095 });
+            break;
+        }
+      }
+    } catch (_) {}
+  }
+
+  window.MonolithAudio = {
+    configure(newProfile, newVol) {
+      if (newProfile && ["off", "switch", "ps5"].includes(newProfile)) profile = newProfile;
+      if (typeof newVol === "number" && !Number.isNaN(newVol)) {
+        masterVolume = Math.max(0.05, Math.min(1.0, newVol));
+      }
+    },
+    play,
+  };
+})();

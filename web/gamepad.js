@@ -1,0 +1,357 @@
+/* Native Web Gamepad API spatial navigation for Monolith (0% CPU when disconnected) */
+(() => {
+  const FOCUS_SELECTOR = [
+    ".sidebar-nav-btn",
+    ".sidebar-game-row",
+    ".game-card",
+    "#gp-play-btn",
+    ".gp-fs-check",
+    "#gp-lists-btn",
+    ".gp-quick-actions .btn",
+    ".filter-pill",
+    ".list-tab-card",
+    ".emu-actions .btn",
+    ".mgr-add-main-btn",
+    ".mgr-emu-btn",
+    ".mgr-create-emu-banner",
+    ".list-picker-row",
+    ".preset-pick-btn",
+    ".emu-candidate-row",
+    ".shot-thumb",
+    ".modal-card:not(.hidden) .btn",
+  ].join(", ");
+
+  let rafId = null;
+  let connectedCount = 0;
+  let currentFocus = null;
+  const prevButtons = new Map();
+  let lastMoveTime = 0;
+  let activeDir = null;
+  let dirHoldStart = 0;
+
+  const hud = document.getElementById("gamepad-hud");
+  const hudLabel = document.getElementById("gamepad-hud-name");
+
+  function clearFocusRing() {
+    if (currentFocus) {
+      currentFocus.classList.remove("gp-focus");
+      currentFocus = null;
+    }
+  }
+
+  // Hide controller ring whenever mouse moves
+  window.addEventListener("mousemove", clearFocusRing, { passive: true });
+
+  function isVisible(el) {
+    if (!el || !el.isConnected || el.disabled) return false;
+    if (el.closest(".hidden")) return false;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) return false;
+    const cs = getComputedStyle(el);
+    return cs.visibility !== "hidden" && cs.opacity !== "0";
+  }
+
+  function getActiveScopeRoot() {
+    // If lightbox or any modal is open, restrict focus strictly inside it
+    const lightbox = document.getElementById("shot-lightbox");
+    if (lightbox && !lightbox.classList.contains("hidden")) return lightbox;
+    const modals = Array.from(document.querySelectorAll(".modal-backdrop:not(.hidden)"));
+    if (modals.length > 0) return modals[modals.length - 1];
+    return document.getElementById("app-shell") || document.body;
+  }
+
+  function getFocusableList() {
+    const root = getActiveScopeRoot();
+    return Array.from(root.querySelectorAll(FOCUS_SELECTOR)).filter(isVisible);
+  }
+
+  function setFocus(el) {
+    if (!el || !isVisible(el)) return;
+    if (currentFocus && currentFocus !== el) {
+      currentFocus.classList.remove("gp-focus");
+    }
+    currentFocus = el;
+    el.classList.add("gp-focus");
+    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }
+
+  function ensureInitialFocus() {
+    if (currentFocus && isVisible(currentFocus) && getActiveScopeRoot().contains(currentFocus)) {
+      return currentFocus;
+    }
+    const root = getActiveScopeRoot();
+    const playBtn = root.querySelector("#gp-play-btn");
+    if (playBtn && isVisible(playBtn)) {
+      setFocus(playBtn);
+      return playBtn;
+    }
+    const list = getFocusableList();
+    if (list.length > 0) {
+      setFocus(list[0]);
+      return list[0];
+    }
+    return null;
+  }
+
+  function moveFocus(dir) {
+    const cur = ensureInitialFocus();
+    if (!cur) return;
+    const list = getFocusableList();
+    if (list.length <= 1) return;
+
+    const r = cur.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+
+    let best = null;
+    let bestScore = Infinity;
+
+    for (const cand of list) {
+      if (cand === cur) continue;
+      const cr = cand.getBoundingClientRect();
+      const tx = cr.left + cr.width / 2;
+      const ty = cr.top + cr.height / 2;
+      const dx = tx - cx;
+      const dy = ty - cy;
+
+      let primary = 0;
+      let ortho = 0;
+      if (dir === "right") {
+        if (dx <= 6) continue;
+        primary = dx;
+        ortho = Math.abs(dy);
+      } else if (dir === "left") {
+        if (dx >= -6) continue;
+        primary = -dx;
+        ortho = Math.abs(dy);
+      } else if (dir === "down") {
+        if (dy <= 6) continue;
+        primary = dy;
+        ortho = Math.abs(dx);
+      } else if (dir === "up") {
+        if (dy >= -6) continue;
+        primary = -dy;
+        ortho = Math.abs(dx);
+      }
+
+      // Strongly prefer aligned elements on the same row/column
+      const score = primary + ortho * 2.4;
+      if (score < bestScore) {
+        bestScore = score;
+        best = cand;
+      }
+    }
+
+    if (best) {
+      setFocus(best);
+      window.MonolithAudio?.play("move");
+    }
+  }
+
+  function toggleAppFullscreen() {
+    if (typeof window.__monolithToggleAppFullscreen === "function") {
+      window.__monolithToggleAppFullscreen();
+    } else if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
+
+  function switchMainTab(delta) {
+    const tabs = Array.from(document.querySelectorAll(".main-tab"));
+    if (!tabs.length) return;
+    const idx = Math.max(0, tabs.findIndex((t) => t.classList.contains("active")));
+    const next = tabs[(idx + delta + tabs.length) % tabs.length];
+    if (next) {
+      clearFocusRing();
+      next.click();
+      setTimeout(ensureInitialFocus, 60);
+    }
+  }
+
+  function handleBack() {
+    const lightbox = document.getElementById("shot-lightbox");
+    if (lightbox && !lightbox.classList.contains("hidden")) {
+      document.getElementById("shot-lightbox-close")?.click();
+      clearFocusRing();
+      return;
+    }
+    const openModals = Array.from(document.querySelectorAll(".modal-backdrop:not(.hidden)"));
+    if (openModals.length > 0) {
+      openModals[openModals.length - 1].querySelector(".modal-close")?.click();
+      clearFocusRing();
+      return;
+    }
+    // Go back from Game Page / Lists to Library Home
+    const homeBtn = document.getElementById("sidebar-home-btn");
+    if (homeBtn && !homeBtn.classList.contains("active")) {
+      homeBtn.click();
+      setTimeout(ensureInitialFocus, 60);
+    }
+  }
+
+  function handleButtonDown(btnIdx) {
+    // Lightbox left/right shortcut via LB/RB
+    const lightbox = document.getElementById("shot-lightbox");
+    const inLightbox = lightbox && !lightbox.classList.contains("hidden");
+
+    if (btnIdx === 0) {
+      // A / Cross -> Activate focused element
+      const el = ensureInitialFocus();
+      if (el) {
+        window.MonolithAudio?.play("select");
+        el.click();
+      }
+    } else if (btnIdx === 1) {
+      // B / Circle -> Back / Close
+      window.MonolithAudio?.play("back");
+      handleBack();
+    } else if (btnIdx === 2) {
+      // X / Square -> Instant Play on Game Page
+      const playBtn = document.getElementById("gp-play-btn");
+      if (playBtn && isVisible(playBtn)) playBtn.click();
+    } else if (btnIdx === 3) {
+      // Y / Triangle -> Toggle App Fullscreen (F11 mode)
+      window.MonolithAudio?.play("toggle");
+      toggleAppFullscreen();
+    } else if (btnIdx === 4) {
+      // LB
+      window.MonolithAudio?.play("tab");
+      if (inLightbox) document.getElementById("shot-lightbox-prev")?.click();
+      else switchMainTab(-1);
+    } else if (btnIdx === 5) {
+      // RB
+      window.MonolithAudio?.play("tab");
+      if (inLightbox) document.getElementById("shot-lightbox-next")?.click();
+      else switchMainTab(1);
+    } else if (btnIdx === 8) {
+      // Select / View -> Library Home
+      window.MonolithAudio?.play("back");
+      document.getElementById("sidebar-home-btn")?.click();
+      setTimeout(ensureInitialFocus, 60);
+    } else if (btnIdx === 9) {
+      // Start / Menu -> Focus Play button
+      const playBtn = document.getElementById("gp-play-btn");
+      if (playBtn && isVisible(playBtn)) {
+        window.MonolithAudio?.play("move");
+        setFocus(playBtn);
+      }
+    }
+  }
+
+  function getPressedDirection(gp) {
+    if (gp.buttons[12]?.pressed) return "up";
+    if (gp.buttons[13]?.pressed) return "down";
+    if (gp.buttons[14]?.pressed) return "left";
+    if (gp.buttons[15]?.pressed) return "right";
+    const ax = gp.axes[0] || 0;
+    const ay = gp.axes[1] || 0;
+    if (Math.abs(ax) > 0.55 || Math.abs(ay) > 0.55) {
+      return Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? "right" : "left") : ay > 0 ? "down" : "up";
+    }
+    return null;
+  }
+
+  function pollLoop(now) {
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+    if (pads.length === 0) {
+      stopPolling();
+      return;
+    }
+
+    const gp = pads[0];
+
+    // Right stick smooth scroll on main canvas
+    const ry = gp.axes[3] || 0;
+    if (Math.abs(ry) > 0.28) {
+      const canvas = document.getElementById("main-canvas");
+      if (canvas) canvas.scrollTop += ry * 14;
+    }
+
+    // Directional navigation with repeat delay
+    const dir = getPressedDirection(gp);
+    if (dir) {
+      const lightbox = document.getElementById("shot-lightbox");
+      const inLightbox = lightbox && !lightbox.classList.contains("hidden");
+      if (dir !== activeDir) {
+        activeDir = dir;
+        dirHoldStart = now;
+        lastMoveTime = now;
+        if (inLightbox && dir === "left") document.getElementById("shot-lightbox-prev")?.click();
+        else if (inLightbox && dir === "right") document.getElementById("shot-lightbox-next")?.click();
+        else moveFocus(dir);
+      } else if (now - dirHoldStart > 280 && now - lastMoveTime > 115) {
+        lastMoveTime = now;
+        if (inLightbox && dir === "left") document.getElementById("shot-lightbox-prev")?.click();
+        else if (inLightbox && dir === "right") document.getElementById("shot-lightbox-next")?.click();
+        else moveFocus(dir);
+      }
+    } else {
+      activeDir = null;
+    }
+
+    // Edge-triggered button presses
+    const prev = prevButtons.get(gp.index) || [];
+    const next = [];
+    for (let i = 0; i < gp.buttons.length; i++) {
+      const down = Boolean(gp.buttons[i]?.pressed);
+      next[i] = down;
+      if (down && !prev[i] && (i < 12)) {
+        handleButtonDown(i);
+      }
+    }
+    prevButtons.set(gp.index, next);
+
+    rafId = requestAnimationFrame(pollLoop);
+  }
+
+  function updateHud(name = "") {
+    if (!hud) return;
+    if (connectedCount > 0) {
+      hud.classList.remove("hidden");
+      if (hudLabel && name) {
+        hudLabel.textContent = name.replace(/\s*\([^)]*\)/g, "").trim().slice(0, 28) || "Controle conectado";
+      }
+    } else {
+      hud.classList.add("hidden");
+      clearFocusRing();
+    }
+  }
+
+  function startPolling(name) {
+    updateHud(name);
+    if (!rafId) rafId = requestAnimationFrame(pollLoop);
+  }
+
+  function stopPolling() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    connectedCount = 0;
+    updateHud();
+  }
+
+  window.addEventListener("gamepadconnected", (e) => {
+    connectedCount++;
+    startPolling(e.gamepad?.id || "Controle conectado");
+  });
+
+  window.addEventListener("gamepaddisconnected", (e) => {
+    prevButtons.delete(e.gamepad?.index);
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+    connectedCount = pads.length;
+    if (connectedCount === 0) stopPolling();
+    else updateHud(pads[0]?.id || "Controle conectado");
+  });
+
+  // Check if a controller was already plugged in before page loaded
+  setTimeout(() => {
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+    if (pads.length > 0) {
+      connectedCount = pads.length;
+      startPolling(pads[0].id || "Controle conectado");
+    }
+  }, 500);
+})();
