@@ -1,5 +1,5 @@
+"""Monolith local HTTP server, live playtime tracker, and REST API routes."""
 import base64
-import hashlib
 import json
 import mimetypes
 import os
@@ -7,1069 +7,97 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
-import zipfile
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-LAUNCHER_DIR = Path(__file__).resolve().parent
-ROOT_DIR = LAUNCHER_DIR.parent
-WEB_DIR = LAUNCHER_DIR / "web"
-DATA_DIR = LAUNCHER_DIR / "data"
-COVERS_DIR = DATA_DIR / "covers"
-SCREENSHOTS_DIR = DATA_DIR / "screenshots"
-DEFAULT_BACKUPS_DIR = DATA_DIR / "backups"
-CONFIG_PATH = DATA_DIR / "config.json"
-LEGACY_CONFIG_PATH = LAUNCHER_DIR / "config.json"
-STATE_PATH = DATA_DIR / "state.json"
-PICKER_SCRIPT = LAUNCHER_DIR / "file_picker.py"
+mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("text/javascript", ".js")
 
+LAUNCHER_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(LAUNCHER_DIR))
+
+import bios_check  # noqa: E402
 import covers  # noqa: E402
+import installer  # noqa: E402
 import presets  # noqa: E402
 import saves_media  # noqa: E402
+import scanner  # noqa: E402
+import storage  # noqa: E402
 
-DATA_DIR.mkdir(parents=True, exist_ok=True)
-COVERS_DIR.mkdir(parents=True, exist_ok=True)
-SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
-DEFAULT_BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+from installer import (  # noqa: E402
+    ensure_console_in_config,
+    extract_emulator_archive,
+    inspect_source_path,
+    install_single_item,
+    recycle_or_delete,
+    run_native_picker,
+    should_extract_for_console,
+)
+from scanner import (  # noqa: E402
+    build_library,
+    clean_game_title,
+    extract_switch_title_id,
+    find_local_cover,
+    format_size,
+    path_size,
+    scan_console_games,
+    stable_game_id,
+)
+from storage import (  # noqa: E402
+    CONFIG_LOCK,
+    CONFIG_PATH,
+    COVERS_DIR,
+    CREATE_NO_WINDOW,
+    DATA_DIR,
+    DETACHED_FLAGS,
+    LEGACY_BACKUPS_DIR,
+    LEGACY_CONFIG_PATH,
+    LEGACY_SCREENSHOTS_DIR,
+    PICKER_SCRIPT,
+    ROOT_DIR,
+    STATE_LOCK,
+    STATE_PATH,
+    WEB_DIR,
+    console_backup_bucket_name,
+    default_config,
+    default_home_layout,
+    default_lists,
+    default_sidebar_layout,
+    default_state,
+    game_media_folder_name,
+    get_backups_root,
+    get_console_backups_dir,
+    get_console_root_dir,
+    get_console_screenshots_dir,
+    get_game_screenshots_dir,
+    get_library_root,
+    load_config,
+    load_state,
+    migrate_legacy_media_and_backups,
+    normalize_home_layout,
+    normalize_sidebar_layout,
+    resolve_allowed_backup_root,
+    resolve_config_path,
+    sanitize_folder_name,
+    save_config,
+    save_config_unlocked,
+    save_state,
+    save_state_unlocked,
+    to_config_rel_path,
+    unique_dest_path,
+)
 
-STATE_LOCK = threading.Lock()
-CONFIG_LOCK = threading.Lock()
 SESSIONS_LOCK = threading.Lock()
 ACTIVE_SESSIONS: dict[str, dict] = {}
 COVER_FETCH_LOCKS: dict[str, threading.Lock] = {}
 COVER_LOCKS_GUARD = threading.Lock()
 
-DETACHED_FLAGS = 0
-CREATE_NO_WINDOW = 0
-if os.name == "nt":
-    DETACHED_FLAGS = (
-        getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
-        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-        | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
-    )
-    CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
-
-def default_lists() -> list[dict]:
-    return [
-        {"id": "favoritos", "name": "Favoritos", "icon": "★", "color": "#f59e0b", "games": []},
-        {"id": "jogando", "name": "Jogando Agora", "icon": "▶", "color": "#3b82f6", "games": []},
-        {"id": "finalizados", "name": "Finalizados", "icon": "✓", "color": "#22c55e", "games": []},
-    ]
-
-
-def default_config() -> dict:
-    # Portable default: use sibling ../Arquivos if it exists, else <this_folder>/data/Biblioteca
-    lib_root = "Arquivos" if (ROOT_DIR / "Arquivos").exists() else f"{LAUNCHER_DIR.name}/data/Biblioteca"
-    return {
-        "appName": "Monolith",
-        "port": 47821,
-        "defaultFullscreen": True,
-        "libraryRoot": lib_root,
-        "consoles": [],
-    }
-
-
-def save_config_unlocked(config: dict) -> None:
-    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = CONFIG_PATH.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(config, f, indent=2, ensure_ascii=False)
-    tmp.replace(CONFIG_PATH)
-
-
-def load_config() -> dict:
-    with CONFIG_LOCK:
-        if not CONFIG_PATH.exists():
-            if LEGACY_CONFIG_PATH.exists():
-                with open(LEGACY_CONFIG_PATH, "r", encoding="utf-8") as f:
-                    cfg = json.load(f)
-                if "libraryRoot" not in cfg:
-                    cfg["libraryRoot"] = "Arquivos" if (ROOT_DIR / "Arquivos").exists() else f"{LAUNCHER_DIR.name}/data/Biblioteca"
-                save_config_unlocked(cfg)
-                try:
-                    LEGACY_CONFIG_PATH.unlink()
-                except OSError:
-                    pass
-                return cfg
-            cfg = default_config()
-            save_config_unlocked(cfg)
-            return cfg
-        with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-            cfg = json.load(f)
-        if "libraryRoot" not in cfg:
-            cfg["libraryRoot"] = "Arquivos" if (ROOT_DIR / "Arquivos").exists() else f"{LAUNCHER_DIR.name}/data/Biblioteca"
-        return cfg
-
-
-def save_config(config: dict) -> None:
-    with CONFIG_LOCK:
-        save_config_unlocked(config)
-
-
-def get_library_root(config: dict) -> Path:
-    raw = config.get("libraryRoot")
-    if raw:
-        p = resolve_config_path(raw)
-        if p:
-            return p
-    if (ROOT_DIR / "Arquivos").exists():
-        return (ROOT_DIR / "Arquivos").resolve()
-    return (DATA_DIR / "Biblioteca").resolve()
-
-
-def get_backups_root(config: dict) -> Path:
-    raw = config.get("backupsRoot")
-    if raw:
-        p = resolve_config_path(raw)
-        if p:
-            p.mkdir(parents=True, exist_ok=True)
-            return p
-    DEFAULT_BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
-    return DEFAULT_BACKUPS_DIR.resolve()
-
-
-def default_home_layout(lists: list[dict]) -> dict:
-    return {
-        "order": ["recent"] + [f"list:{l['id']}" for l in lists] + ["all"],
-        "collapsed": [],
-        "colors": {
-            "recent": "#22c55e",
-            "all": "#e5e7eb",
-        },
-    }
-
-
-def normalize_home_layout(raw: dict | None, lists: list[dict]) -> dict:
-    base = default_home_layout(lists)
-    if not isinstance(raw, dict):
-        return base
-
-    valid_ids = ["recent"] + [f"list:{l['id']}" for l in lists] + ["all"]
-    valid_set = set(valid_ids)
-
-    raw_order = raw.get("order") if isinstance(raw.get("order"), list) else []
-    order = []
-    for sid in raw_order:
-        if sid in valid_set and sid not in order:
-            order.append(sid)
-    # Insert any missing/newly created shelves (new lists go right before 'all' if 'all' is present)
-    for sid in valid_ids:
-        if sid not in order:
-            if sid.startswith("list:") and "all" in order:
-                order.insert(order.index("all"), sid)
-            else:
-                order.append(sid)
-
-    raw_collapsed = raw.get("collapsed") if isinstance(raw.get("collapsed"), list) else []
-    collapsed = [sid for sid in dict.fromkeys(raw_collapsed) if sid in valid_set]
-
-    raw_colors = raw.get("colors") if isinstance(raw.get("colors"), dict) else {}
-    colors = {
-        "recent": str(raw_colors.get("recent") or "#22c55e")[:20],
-        "all": str(raw_colors.get("all") or "#e5e7eb")[:20],
-    }
-    return {"order": order, "collapsed": collapsed, "colors": colors}
-
-
-def default_sidebar_layout() -> dict:
-    return {
-        "consoleOrder": [],
-        "listOrder": [],
-        "gameOrder": {},
-        "collapsed": [],
-    }
-
-
-def normalize_sidebar_layout(raw: dict | None) -> dict:
-    base = default_sidebar_layout()
-    if not isinstance(raw, dict):
-        return base
-
-    def clean_str_list(val) -> list[str]:
-        if not isinstance(val, list):
-            return []
-        out: list[str] = []
-        for item in val:
-            s = str(item or "").strip()
-            if s and s not in out:
-                out.append(s)
-        return out
-
-    base["consoleOrder"] = clean_str_list(raw.get("consoleOrder"))
-    base["listOrder"] = clean_str_list(raw.get("listOrder"))
-    base["collapsed"] = clean_str_list(raw.get("collapsed"))
-
-    raw_go = raw.get("gameOrder")
-    if isinstance(raw_go, dict):
-        cleaned_go: dict[str, list[str]] = {}
-        for k, v in raw_go.items():
-            ks = str(k or "").strip()
-            vl = clean_str_list(v)
-            if ks and vl:
-                cleaned_go[ks] = vl
-        base["gameOrder"] = cleaned_go
-    return base
-
-
-def default_state(config: dict) -> dict:
-    lists = default_lists()
-    return {
-        "recent": [],
-        "playtime": {},
-        "banners": {},
-        "gameMeta": {},
-        "lists": lists,
-        "homeLayout": default_home_layout(lists),
-        "sidebarLayout": default_sidebar_layout(),
-        "settings": {
-            "fullscreen": bool(config.get("defaultFullscreen", True)),
-            "autoFetchCovers": True,
-            "autoBackupSaves": True,
-            "theme": "graphite",
-            "cardSize": "md",
-            "uiSound": "switch",
-            "uiSoundVolume": 0.45,
-        },
-        "coverMisses": {},
-        "coverEngineVersion": covers.COVER_ENGINE_VERSION,
-    }
-
-
-def load_state(config: dict) -> dict:
-    with STATE_LOCK:
-        if not STATE_PATH.exists():
-            state = default_state(config)
-            save_state_unlocked(state)
-            return state
-        try:
-            with open(STATE_PATH, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except Exception:
-            data = default_state(config)
-
-        base = default_state(config)
-        base.update(data)
-        base["settings"] = {**default_state(config)["settings"], **data.get("settings", {})}
-        base["recent"] = data.get("recent", [])
-        base["playtime"] = data.get("playtime", {}) if isinstance(data.get("playtime"), dict) else {}
-        base["banners"] = data.get("banners", {}) if isinstance(data.get("banners"), dict) else {}
-        base["gameMeta"] = data.get("gameMeta", {}) if isinstance(data.get("gameMeta"), dict) else {}
-        base["sidebarLayout"] = normalize_sidebar_layout(data.get("sidebarLayout"))
-        base["coverMisses"] = data.get("coverMisses", {})
-
-        # Reset old cover misses when cover engine gains new providers
-        if int(data.get("coverEngineVersion", 1)) < covers.COVER_ENGINE_VERSION:
-            base["coverMisses"] = {}
-            base["coverEngineVersion"] = covers.COVER_ENGINE_VERSION
-            save_state_unlocked(base)
-
-        if "lists" not in data or not isinstance(data.get("lists"), list):
-            migrated = default_lists()
-            old_favs = data.get("favorites", [])
-            if isinstance(old_favs, list) and old_favs:
-                migrated[0]["games"] = list(dict.fromkeys(old_favs))
-            base["lists"] = migrated
-            base.pop("favorites", None)
-            save_state_unlocked(base)
-        else:
-            clean_lists = []
-            for item in data["lists"]:
-                if not isinstance(item, dict) or not item.get("id") or not item.get("name"):
-                    continue
-                clean_lists.append({
-                    "id": str(item["id"]),
-                    "name": str(item["name"]).strip()[:60],
-                    "icon": str(item.get("icon") or "◈")[:4],
-                    "color": str(item.get("color") or "#6366f1")[:20],
-                    "games": list(dict.fromkeys(item.get("games", []))),
-                })
-            base["lists"] = clean_lists
-
-        base["homeLayout"] = normalize_home_layout(data.get("homeLayout"), base["lists"])
-        return base
-
-
-def save_state_unlocked(state: dict) -> None:
-    tmp = STATE_PATH.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2, ensure_ascii=False)
-    tmp.replace(STATE_PATH)
-
-
-def save_state(state: dict) -> None:
-    with STATE_LOCK:
-        save_state_unlocked(state)
-
-
-def resolve_config_path(raw: str) -> Path | None:
-    if not raw or not str(raw).strip():
-        return None
-    p = Path(raw)
-    if p.is_absolute():
-        return p.resolve()
-    return (ROOT_DIR / p).resolve()
-
-
-def to_config_rel_path(path: Path) -> str:
-    resolved = path.resolve()
-    try:
-        return str(resolved.relative_to(ROOT_DIR.resolve())).replace("\\", "/")
-    except ValueError:
-        return str(resolved)
-
-
-def clean_game_title(raw_stem: str) -> str:
-    name = raw_stem.strip()
-    name = re.sub(r"^(?:NSP|XCI|NSZ|XCZ)\s*[-–:]\s*", "", name, flags=re.IGNORECASE)
-    name = re.sub(r"\]\s*\+\s*\[", "][", name)
-    name = re.sub(r"\[[^\]]*\]", " ", name)
-    name = re.sub(r"\([^)]*\)", " ", name)
-    name = re.sub(r"\b_?patched\b", " ", name, flags=re.IGNORECASE)
-    name = name.replace("_ ", ": ").replace("_", " ")
-    name = re.sub(r"\s+", " ", name).strip(" -+_.")
-    m = re.match(r"^([^,:–-]+?),\s*(The|A|An)\b(.*)$", name, flags=re.IGNORECASE)
-    if m:
-        main_part, article, rest = m.group(1).strip(), m.group(2).strip(), m.group(3)
-        article_fixed = article[0].upper() + article[1:].lower()
-        name = f"{article_fixed} {main_part}{rest}"
-    name = re.sub(r"\s+", " ", name).strip(" -")
-    return name or raw_stem
-
-
-def sanitize_folder_name(name: str) -> str:
-    cleaned = re.sub(r'[<>:"/\\|?*]+', " ", name).strip(" .")
-    cleaned = re.sub(r"\s+", " ", cleaned)
-    return cleaned or "Console"
-
-
-def extract_switch_title_id(raw_stem: str) -> str | None:
-    m = re.search(r"\b(0100[0-9A-Fa-f]{12})\b", raw_stem)
-    if m:
-        return m.group(1).upper()
-    return None
-
-
-def format_size(num_bytes: int) -> str:
-    units = ["B", "KB", "MB", "GB", "TB"]
-    val = float(num_bytes)
-    for u in units:
-        if val < 1024.0 or u == units[-1]:
-            return f"{val:.1f} {u}" if u != "B" else f"{int(val)} B"
-        val /= 1024.0
-    return f"{num_bytes} B"
-
-
-def path_size(p: Path) -> int:
-    if p.is_file():
-        try:
-            return p.stat().st_size
-        except OSError:
-            return 0
-    total = 0
-    for dp, _dn, fns in os.walk(p):
-        for fn in fns:
-            try:
-                total += (Path(dp) / fn).stat().st_size
-            except OSError:
-                pass
-    return total
-
-
-def stable_game_id(console_id: str, rel_path: str) -> str:
-    key = f"{console_id}::{rel_path.lower().replace(os.sep, '/')}"
-    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
-
-
-def find_local_cover(game_id: str, rom_path: Path) -> Path | None:
-    for ext in (".png", ".jpg", ".jpeg", ".webp"):
-        p = COVERS_DIR / f"{game_id}{ext}"
-        if p.exists() and p.stat().st_size > 100:
-            return p
-    for ext in (".png", ".jpg", ".jpeg", ".webp"):
-        sib = rom_path.with_suffix(ext)
-        if sib.exists() and sib.stat().st_size > 100:
-            return sib
-    return None
-
-
-def scan_console_games(console: dict, exe_exists: bool) -> list[dict]:
-    folder = resolve_config_path(console.get("folder", ""))
-    if not folder or not folder.exists() or not folder.is_dir():
-        return []
-
-    exts = {e.lower() for e in console.get("extensions", [])}
-    prefer_disc = bool(console.get("preferDiscManifest", False))
-    games: list[dict] = []
-
-    for dirpath, _dirnames, filenames in os.walk(folder):
-        current_dir = Path(dirpath)
-        lower_map = [(fn, Path(fn).suffix.lower()) for fn in filenames]
-        dir_exts = {ext for _, ext in lower_map}
-
-        for fn, ext in lower_map:
-            if exts and ext not in exts:
-                continue
-            if not exts and ext in (".sav", ".srm", ".state", ".png", ".jpg", ".jpeg", ".webp", ".txt", ".nfo"):
-                continue
-            if prefer_disc:
-                if ".m3u" in dir_exts and ext != ".m3u":
-                    continue
-                if any(e in dir_exts for e in (".cue", ".ccd", ".mds")) and ext in (".bin", ".img"):
-                    continue
-
-            full_path = current_dir / fn
-            try:
-                stat = full_path.stat()
-            except OSError:
-                continue
-
-            rel_from_root = os.path.relpath(full_path, ROOT_DIR)
-            raw_stem = full_path.stem
-            title = clean_game_title(raw_stem)
-            gid = stable_game_id(console["id"], rel_from_root)
-            cover_path = find_local_cover(gid, full_path)
-
-            games.append({
-                "id": gid,
-                "title": title,
-                "rawStem": raw_stem,
-                "fileName": fn,
-                "path": str(full_path),
-                "relativePath": rel_from_root.replace("\\", "/"),
-                "consoleId": console["id"],
-                "consoleName": console["name"],
-                "consoleShortName": console["shortName"],
-                "emulatorName": console.get("emulatorName") or "Emulador pendente",
-                "needsEmulator": not exe_exists,
-                "accent": console["accent"],
-                "gradient": console["gradient"],
-                "extension": ext.lstrip(".").upper(),
-                "sizeBytes": stat.st_size,
-                "sizeFormatted": format_size(stat.st_size),
-                "switchTitleId": extract_switch_title_id(raw_stem) if console.get("switchTitleIdLookup") else None,
-                "hasLocalCover": cover_path is not None,
-                "coverVersion": int(cover_path.stat().st_mtime) if cover_path else 0,
-            })
-
-    games.sort(key=lambda g: g["title"].lower())
-    return games
-
-
-def build_library(config: dict, state: dict) -> dict:
-    consoles_out = []
-    all_games = []
-    games_by_id = {}
-    existing_ids = set()
-
-    for c in config.get("consoles", []):
-        existing_ids.add(c["id"])
-        exe_path = resolve_config_path(c.get("exe", ""))
-        exe_exists = bool(exe_path and exe_path.exists() and exe_path.is_file())
-        folder_path = resolve_config_path(c.get("folder", ""))
-        c_games = scan_console_games(c, exe_exists)
-        all_games.extend(c_games)
-        for g in c_games:
-            games_by_id[g["id"]] = g
-
-        consoles_out.append({
-            "id": c["id"],
-            "name": c["name"],
-            "shortName": c["shortName"],
-            "emulatorName": c.get("emulatorName") or "",
-            "accent": c["accent"],
-            "gradient": c["gradient"],
-            "exePath": str(exe_path) if exe_path else "",
-            "exeExists": exe_exists,
-            "needsEmulator": not exe_exists,
-            "args": c.get("args", ["{rom}"]),
-            "fullscreenArgs": c.get("fullscreenArgs", ["{rom}"]),
-            "folderPath": str(folder_path) if folder_path else "",
-            "folderExists": bool(folder_path and folder_path.exists()),
-            "gameCount": len(c_games),
-            "extensions": c.get("extensions", []),
-        })
-
-    recent_map = {r["gameId"]: r for r in state.get("recent", [])}
-    raw_lists = state.get("lists", [])
-
-    game_list_ids: dict[str, list[str]] = {}
-    lists_out = []
-    for lst in raw_lists:
-        valid_ids = [gid for gid in lst.get("games", []) if gid in games_by_id]
-        for gid in valid_ids:
-            game_list_ids.setdefault(gid, []).append(lst["id"])
-        lists_out.append({
-            "id": lst["id"],
-            "name": lst["name"],
-            "icon": lst.get("icon", "◈"),
-            "color": lst.get("color", "#6366f1"),
-            "games": valid_ids,
-        })
-
-    playtime_map = state.get("playtime", {})
-    banners_map = state.get("banners", {})
-    meta_map = state.get("gameMeta", {})
-    with SESSIONS_LOCK:
-        active_snapshot = dict(ACTIVE_SESSIONS)
-
-    for g in all_games:
-        rec = recent_map.get(g["id"])
-        g["lastPlayed"] = rec["lastPlayed"] if rec else None
-        g["listIds"] = game_list_ids.get(g["id"], [])
-        saved_sec = int(playtime_map.get(g["id"], 0) or 0)
-        sess = active_snapshot.get(g["id"])
-        live_sec = max(0, int(time.monotonic() - sess["startedAt"])) if sess else 0
-        g["playtimeSeconds"] = saved_sec + live_sec
-        g["isRunning"] = sess is not None
-        banner_fn = banners_map.get(g["id"])
-        if banner_fn and (SCREENSHOTS_DIR / g["id"] / banner_fn).exists():
-            g["bannerFile"] = banner_fn
-            g["bannerUrl"] = f"/api/screenshots/{g['id']}/{banner_fn}"
-        else:
-            g["bannerFile"] = None
-            g["bannerUrl"] = None
-
-        gm = meta_map.get(g["id"], {}) if isinstance(meta_map.get(g["id"]), dict) else {}
-        g["autoTitle"] = g["title"]
-        if gm.get("customTitle"):
-            g["title"] = str(gm["customTitle"]).strip()
-        g["customTitle"] = gm.get("customTitle") or ""
-        g["rating"] = int(gm.get("rating") or 0)
-        g["notes"] = str(gm.get("notes") or "")
-        g["synopsis"] = str(gm.get("synopsis") or "")
-        g["releaseYear"] = gm.get("releaseYear") or None
-        g["genres"] = gm.get("genres") if isinstance(gm.get("genres"), list) else []
-        g["wikiUrl"] = str(gm.get("wikiUrl") or "")
-        g["metaFetched"] = bool(gm.get("metaFetched", False))
-
-    recent_valid = [
-        {"gameId": r["gameId"], "lastPlayed": r.get("lastPlayed", 0)}
-        for r in state.get("recent", [])
-        if r.get("gameId") in games_by_id
-    ]
-    recent_valid.sort(key=lambda r: r.get("lastPlayed", 0), reverse=True)
-
-    available_presets = [p for p in presets.CONSOLE_PRESETS if p["id"] not in existing_ids]
-
-    home_layout = normalize_home_layout(state.get("homeLayout"), lists_out)
-    sidebar_layout = normalize_sidebar_layout(state.get("sidebarLayout"))
-
-    return {
-        "appName": config.get("appName", "Monolith"),
-        "rootDir": str(ROOT_DIR),
-        "libraryRoot": str(get_library_root(config)),
-        "backupsRoot": str(get_backups_root(config)),
-        "settings": state["settings"],
-        "consoles": consoles_out,
-        "presets": available_presets,
-        "games": all_games,
-        "recent": recent_valid,
-        "lists": lists_out,
-        "homeLayout": home_layout,
-        "sidebarLayout": sidebar_layout,
-    }
-
-
-# ==================== ARCHIVE & INSTALLER HELPERS ====================
-def run_native_picker(mode: str, title: str) -> list[str]:
-    proc = subprocess.run(
-        [sys.executable, str(PICKER_SCRIPT), mode, title],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        creationflags=CREATE_NO_WINDOW,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "Falha ao abrir seletor do Windows.")
-    data = json.loads(proc.stdout.strip() or "{}")
-    return [p for p in data.get("paths", []) if p]
-
-
-def list_archive_entries(archive_path: Path) -> list[str]:
-    ext = archive_path.suffix.lower()
-    if ext == ".zip":
-        try:
-            with zipfile.ZipFile(archive_path, "r") as zf:
-                return [i.filename for i in zf.infolist() if not i.is_dir()]
-        except Exception:
-            return []
-    if ext in (".7z", ".rar"):
-        try:
-            proc = subprocess.run(
-                ["tar", "-tf", str(archive_path)],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                creationflags=CREATE_NO_WINDOW,
-                timeout=15,
-            )
-            if proc.returncode == 0:
-                return [
-                    line.strip()
-                    for line in proc.stdout.splitlines()
-                    if line.strip() and not line.strip().endswith("/")
-                ]
-        except Exception:
-            return []
-    return []
-
-
-def extract_archive(archive_path: Path, dest_dir: Path) -> None:
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    ext = archive_path.suffix.lower()
-    if ext == ".zip":
-        dest_resolved = dest_dir.resolve()
-        with zipfile.ZipFile(archive_path, "r") as zf:
-            for member in zf.infolist():
-                target = (dest_dir / member.filename).resolve()
-                if not str(target).startswith(str(dest_resolved)):
-                    raise ValueError(f"Caminho inseguro no zip: {member.filename}")
-            zf.extractall(dest_dir)
-        return
-
-    if ext in (".7z", ".rar"):
-        proc = subprocess.run(
-            ["tar", "-xf", str(archive_path), "-C", str(dest_dir)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            creationflags=CREATE_NO_WINDOW,
-        )
-        if proc.returncode != 0:
-            raise RuntimeError(
-                f"Não foi possível extrair {archive_path.name}. "
-                f"{proc.stderr.strip() or 'Formato não suportado pelo extrator nativo.'}"
-            )
-        return
-
-    raise ValueError(f"Formato compactado não suportado: {ext}")
-
-
-def detect_console_from_names(filenames: list[str]) -> tuple[str | None, str]:
-    exts = [Path(fn).suffix.lower() for fn in filenames]
-    ext_set = set(exts)
-
-    # Check unambiguous extensions first
-    for e in exts:
-        if e in presets.UNIQUE_EXT_TO_CONSOLE:
-            return presets.UNIQUE_EXT_TO_CONSOLE[e], f"Detectado pela extensão {e.upper()}"
-
-    # Disc manifest heuristics
-    if ".cue" in ext_set and ".bin" in ext_set:
-        return "ps1", "Detectado conjunto .CUE + .BIN (PS1)"
-    if ".m3u" in ext_set:
-        return "ps1", "Detectado playlist .M3U (PS1)"
-
-    # Switch title ID in filename
-    for fn in filenames:
-        if extract_switch_title_id(Path(fn).stem):
-            return "switch1", "Detectado Title ID de Nintendo Switch"
-
-    # Ambiguous disc formats
-    if ".cso" in ext_set:
-        return "psp", "Sugestão para .CSO (PSP / PS2)"
-
-    return None, "Extensão ambígua — escolha o console"
-
-
-def inspect_source_path(raw_path: str) -> dict:
-    p = Path(raw_path)
-    is_dir = p.is_dir()
-    ext = "" if is_dir else p.suffix.lower()
-    is_archive = (not is_dir) and (ext in presets.ARCHIVE_EXTENSIONS)
-    size_bytes = path_size(p)
-
-    inner_files: list[str] = []
-    if is_dir:
-        for dp, _dn, fns in os.walk(p):
-            for fn in fns:
-                inner_files.append(fn)
-    elif is_archive:
-        inner_files = list_archive_entries(p)
-    else:
-        inner_files = [p.name]
-
-    detected_id, reason = detect_console_from_names(inner_files if inner_files else [p.name])
-    if not detected_id and is_archive:
-        # Also try archive filename itself (e.g. Switch Title ID on zip name)
-        detected_id, reason = detect_console_from_names([p.name])
-
-    recommended_extract = False
-    extract_hint = ""
-    if is_archive:
-        inner_exts = {Path(fn).suffix.lower() for fn in inner_files}
-        if ext in (".7z", ".rar"):
-            recommended_extract = True
-            extract_hint = f"Arquivo {ext.upper()} — extração recomendada"
-        elif detected_id in presets.ZIP_FRIENDLY_CONSOLES and len(inner_files) <= 2 and not (
-            inner_exts & {".cue", ".bin", ".iso", ".chd", ".rvz", ".nsp", ".xci"}
-        ):
-            recommended_extract = False
-            extract_hint = "Este console lê .ZIP diretamente"
-        else:
-            recommended_extract = True
-            if ".cue" in inner_exts and ".bin" in inner_exts:
-                extract_hint = "Contém .CUE + .BIN — será extraído em subpasta"
-            elif len(inner_files) > 1:
-                extract_hint = f"Contém {len(inner_files)} arquivos — extração recomendada"
-            elif len(inner_files) == 1:
-                inner_ext = Path(inner_files[0]).suffix.upper()
-                extract_hint = f"Contém {inner_ext} — extração recomendada"
-            else:
-                extract_hint = "Extração recomendada"
-
-    return {
-        "path": str(p),
-        "name": p.name,
-        "stem": p.stem,
-        "isDir": is_dir,
-        "extension": ext.lstrip(".").upper() if ext else "PASTA",
-        "sizeBytes": size_bytes,
-        "sizeFormatted": format_size(size_bytes),
-        "isArchive": is_archive,
-        "innerFileCount": len(inner_files),
-        "detectedConsoleId": detected_id,
-        "detectReason": reason,
-        "recommendedExtract": recommended_extract,
-        "extractHint": extract_hint,
-    }
-
-
-def unique_dest_path(dest_dir: Path, name: str) -> Path:
-    candidate = dest_dir / name
-    if not candidate.exists():
-        return candidate
-    stem = Path(name).stem
-    suffix = Path(name).suffix
-    i = 2
-    while True:
-        alt = dest_dir / f"{stem} ({i}){suffix}"
-        if not alt.exists():
-            return alt
-        i += 1
-
-
-def ensure_console_in_config(
-    config: dict,
-    console_id: str,
-    custom_name: str | None = None,
-    extra_exts: list[str] | None = None,
-) -> dict:
-    # 1. Existing console
-    for c in config["consoles"]:
-        if c["id"] == console_id:
-            if extra_exts:
-                cur = {e.lower() for e in c.get("extensions", [])}
-                for e in extra_exts:
-                    el = e.lower()
-                    if el and el.startswith(".") and el not in cur:
-                        c.setdefault("extensions", []).append(el)
-                        cur.add(el)
-            folder = resolve_config_path(c["folder"])
-            if folder:
-                folder.mkdir(parents=True, exist_ok=True)
-            return c
-
-    # 2. Preset console
-    lib_root = get_library_root(config)
-    preset = next((p for p in presets.CONSOLE_PRESETS if p["id"] == console_id), None)
-    if preset:
-        folder_name = sanitize_folder_name(preset["folderName"])
-        jogos_dir = lib_root / folder_name / "Jogos"
-        jogos_dir.mkdir(parents=True, exist_ok=True)
-        exts = list(preset["extensions"])
-        for e in (extra_exts or []):
-            if e and e.startswith(".") and e.lower() not in exts:
-                exts.append(e.lower())
-
-        new_entry = {
-            "id": preset["id"],
-            "name": preset["name"],
-            "shortName": preset["shortName"],
-            "emulatorName": "",
-            "accent": preset["accent"],
-            "gradient": list(preset["gradient"]),
-            "folder": to_config_rel_path(jogos_dir),
-            "exe": "",
-            "args": ["{rom}"],
-            "fullscreenArgs": ["{rom}"],
-            "extensions": exts,
-            "preferDiscManifest": bool(preset.get("preferDiscManifest", False)),
-            "libretroSystems": list(preset.get("libretroSystems", [])),
-        }
-        config["consoles"].append(new_entry)
-        return new_entry
-
-    # 3. Custom console
-    clean_name = (custom_name or "").strip()
-    if not clean_name:
-        raise ValueError("Informe o nome do novo console.")
-    for existing in config["consoles"]:
-        if existing["name"].lower() == clean_name.lower():
-            if extra_exts:
-                cur = {e.lower() for e in existing.get("extensions", [])}
-                for e in extra_exts:
-                    el = e.lower()
-                    if el and el.startswith(".") and el not in cur:
-                        existing.setdefault("extensions", []).append(el)
-                        cur.add(el)
-            folder = resolve_config_path(existing["folder"])
-            if folder:
-                folder.mkdir(parents=True, exist_ok=True)
-            return existing
-    folder_name = sanitize_folder_name(clean_name)
-    slug = re.sub(r"[^a-z0-9]+", "_", clean_name.lower()).strip("_")[:24] or f"console_{uuid.uuid4().hex[:4]}"
-    existing_ids = {c["id"] for c in config["consoles"]}
-    cid = slug
-    n = 2
-    while cid in existing_ids:
-        cid = f"{slug}_{n}"
-        n += 1
-
-    jogos_dir = lib_root / folder_name / "Jogos"
-    jogos_dir.mkdir(parents=True, exist_ok=True)
-
-    exts = []
-    for e in (extra_exts or []):
-        if e and e.startswith(".") and e.lower() not in exts:
-            exts.append(e.lower())
-    if not exts:
-        exts = [".rom", ".iso", ".bin", ".chd", ".zip"]
-
-    short = clean_name[:12].strip()
-    palette = [
-        ("#6366F1", "#312E81"),
-        ("#0EA5E9", "#0C4A6E"),
-        ("#10B981", "#064E3B"),
-        ("#F59E0B", "#78350F"),
-        ("#EC4899", "#831843"),
-        ("#8B5CF6", "#4C1D95"),
-    ]
-    g1, g2 = palette[len(config["consoles"]) % len(palette)]
-
-    new_entry = {
-        "id": cid,
-        "name": clean_name[:60],
-        "shortName": short,
-        "emulatorName": "",
-        "accent": g1,
-        "gradient": [g1, g2],
-        "folder": to_config_rel_path(jogos_dir),
-        "exe": "",
-        "args": ["{rom}"],
-        "fullscreenArgs": ["{rom}"],
-        "extensions": exts,
-        "preferDiscManifest": True,
-        "libretroSystems": [],
-    }
-    config["consoles"].append(new_entry)
-    return new_entry
-
-
-def install_single_item(item: dict, transfer_mode: str, config: dict) -> dict:
-    src = Path(item["path"])
-    if not src.exists():
-        raise FileNotFoundError(f"Arquivo não encontrado: {src.name}")
-
-    console_id = item.get("consoleId")
-    custom_name = item.get("customConsoleName")
-    want_extract = bool(item.get("extract", False))
-    is_archive = src.is_file() and (src.suffix.lower() in presets.ARCHIVE_EXTENSIONS)
-
-    # Determine extensions we will end up with so console accepts them
-    discovered_exts: list[str] = []
-    if is_archive and want_extract:
-        for entry in list_archive_entries(src):
-            e = Path(entry).suffix.lower()
-            if e and e not in (".txt", ".nfo", ".png", ".jpg", ".url", ".md"):
-                discovered_exts.append(e)
-    elif src.is_dir():
-        for _dp, _dn, fns in os.walk(src):
-            for fn in fns:
-                e = Path(fn).suffix.lower()
-                if e and e not in (".txt", ".nfo", ".png", ".jpg", ".url", ".md"):
-                    discovered_exts.append(e)
-    else:
-        if src.suffix:
-            discovered_exts.append(src.suffix.lower())
-
-    console = ensure_console_in_config(config, console_id, custom_name, discovered_exts)
-    jogos_dir = resolve_config_path(console["folder"])
-    jogos_dir.mkdir(parents=True, exist_ok=True)
-
-    if is_archive and want_extract:
-        with tempfile.TemporaryDirectory(dir=str(jogos_dir), prefix="_extract_") as tmp_name:
-            tmp_dir = Path(tmp_name)
-            extract_archive(src, tmp_dir)
-
-            # Inspect extracted contents
-            top_items = [x for x in tmp_dir.iterdir() if x.name.lower() != "__macosx"]
-            all_files = [f for f in tmp_dir.rglob("*") if f.is_file() and "__macosx" not in str(f).lower()]
-            if not all_files:
-                raise RuntimeError(f"Nenhum arquivo extraído de {src.name}.")
-
-            if len(top_items) == 1 and top_items[0].is_file():
-                # Single ROM/ISO file -> place directly in Jogos/
-                dest = unique_dest_path(jogos_dir, top_items[0].name)
-                shutil.move(str(top_items[0]), str(dest))
-                installed_target = dest
-            elif len(top_items) == 1 and top_items[0].is_dir():
-                # Single folder inside archive -> check if it contains just 1 file (e.g., folder/game.iso)
-                inner_files = [f for f in top_items[0].rglob("*") if f.is_file()]
-                if len(inner_files) == 1 and inner_files[0].suffix.lower() not in (".bin", ".cue"):
-                    dest = unique_dest_path(jogos_dir, inner_files[0].name)
-                    shutil.move(str(inner_files[0]), str(dest))
-                    installed_target = dest
-                else:
-                    dest = unique_dest_path(jogos_dir, top_items[0].name)
-                    shutil.move(str(top_items[0]), str(dest))
-                    installed_target = dest
-            else:
-                # Multiple files at root (e.g. PS1 .cue + .bin tracks) -> create clean subfolder
-                folder_dest = unique_dest_path(jogos_dir, sanitize_folder_name(src.stem))
-                folder_dest.mkdir(parents=True, exist_ok=True)
-                for ti in top_items:
-                    shutil.move(str(ti), str(folder_dest / ti.name))
-                installed_target = folder_dest
-
-        # Delete source archive only after verified extraction if mode == move
-        if transfer_mode == "move":
-            try:
-                src.unlink()
-            except OSError:
-                pass
-    else:
-        dest = unique_dest_path(jogos_dir, src.name)
-        if src.is_dir():
-            if transfer_mode == "move":
-                shutil.move(str(src), str(dest))
-            else:
-                shutil.copytree(str(src), str(dest))
-        else:
-            if transfer_mode == "move":
-                shutil.move(str(src), str(dest))
-            else:
-                shutil.copy2(str(src), str(dest))
-        installed_target = dest
-
-    return {
-        "source": str(src),
-        "destination": str(installed_target),
-        "consoleId": console["id"],
-        "consoleName": console["name"],
-        "needsEmulator": not bool(resolve_config_path(console.get("exe", ""))),
-    }
-
-
-def extract_emulator_archive(console: dict, archive_path: Path, config: dict | None = None) -> dict:
-    jogos_dir = resolve_config_path(console["folder"])
-    lib_root = get_library_root(config or load_config())
-    console_root = jogos_dir.parent if jogos_dir else (lib_root / sanitize_folder_name(console["name"]))
-    console_root.mkdir(parents=True, exist_ok=True)
-
-    with tempfile.TemporaryDirectory(dir=str(console_root), prefix="_emu_extract_") as tmp_name:
-        tmp_dir = Path(tmp_name)
-        extract_archive(archive_path, tmp_dir)
-
-        top_items = [x for x in tmp_dir.iterdir() if x.name.lower() != "__macosx"]
-        if len(top_items) == 1 and top_items[0].is_dir():
-            target_name = top_items[0].name
-            if target_name.lower() == "jogos":
-                target_name = sanitize_folder_name(archive_path.stem)
-            dest_dir = unique_dest_path(console_root, target_name)
-            shutil.move(str(top_items[0]), str(dest_dir))
-        else:
-            folder_name = sanitize_folder_name(archive_path.stem)
-            if folder_name.lower() == "jogos":
-                folder_name = f"{folder_name}_emu"
-            dest_dir = unique_dest_path(console_root, folder_name)
-            dest_dir.mkdir(parents=True, exist_ok=True)
-            for ti in top_items:
-                shutil.move(str(ti), str(dest_dir / ti.name))
-
-    exes = list(dest_dir.rglob("*.exe"))
-    exes.sort(key=lambda e: presets.score_emulator_exe(e, dest_dir), reverse=True)
-
-    candidates = []
-    for idx, exe in enumerate(exes):
-        candidates.append({
-            "path": str(exe),
-            "relPath": str(exe.relative_to(dest_dir)).replace("\\", "/"),
-            "name": exe.name,
-            "recommended": idx == 0,
-            "profile": presets.detect_emulator_profile(str(exe)),
-        })
-
-    return {
-        "extractedDir": str(dest_dir),
-        "candidates": candidates,
-    }
-
-
-def recycle_or_delete(target: Path) -> bool:
-    """Send file or directory to Windows Recycle Bin (safe/recoverable), with direct delete fallback."""
-    target = target.resolve()
-    if not target.exists():
-        return True
-    if os.name == "nt":
-        escaped = str(target).replace("'", "''")
-        if target.is_dir():
-            ps = (
-                "Add-Type -AssemblyName Microsoft.VisualBasic; "
-                f"[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory('{escaped}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
-            )
-        else:
-            ps = (
-                "Add-Type -AssemblyName Microsoft.VisualBasic; "
-                f"[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('{escaped}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
-            )
-        try:
-            proc = subprocess.run(
-                ["powershell", "-NoProfile", "-Command", ps],
-                capture_output=True,
-                creationflags=CREATE_NO_WINDOW,
-                timeout=15,
-            )
-            if proc.returncode == 0 and not target.exists():
-                return True
-        except Exception:
-            pass
-    # Fallback direct delete
-    if target.is_dir():
-        shutil.rmtree(target)
-    else:
-        target.unlink()
-    return True
-
-
-def should_extract_for_console(src: Path, console_id: str) -> bool:
-    ext = src.suffix.lower()
-    if ext in (".7z", ".rar"):
-        return True
-    if ext != ".zip":
-        return False
-    inner = list_archive_entries(src)
-    inner_exts = {Path(fn).suffix.lower() for fn in inner}
-    if console_id in presets.ZIP_FRIENDLY_CONSOLES and len(inner) <= 2 and not (
-        inner_exts & {".cue", ".bin", ".iso", ".chd", ".rvz", ".nsp", ".xci"}
-    ):
-        return False
-    return True
-
-
-# ==================== COVER FETCHING ====================
 def try_fetch_cover(game: dict, console: dict) -> Path | None:
     gid = game["id"]
     with COVER_LOCKS_GUARD:
@@ -1098,12 +126,29 @@ def launch_process(cmd: list[str], cwd: Path) -> subprocess.Popen:
     return subprocess.Popen(cmd, cwd=str(cwd), start_new_session=True)
 
 
-def record_playtime_seconds(game_id: str, elapsed: int) -> None:
+def record_playtime_seconds(game_id: str, elapsed: int, started_wall: int | None = None, ended_wall: int | None = None) -> None:
     if elapsed < 2:
         return
+    now_wall = int(ended_wall or time.time())
+    start_ts = int(started_wall or max(0, now_wall - int(elapsed)))
+    game = APP.get_game(game_id)
+    console_id = game["consoleId"] if game else ""
     with STATE_LOCK:
         pt = APP.state.setdefault("playtime", {})
         pt[game_id] = int(pt.get(game_id, 0) or 0) + int(elapsed)
+        sessions = APP.state.setdefault("sessions", [])
+        if not isinstance(sessions, list):
+            sessions = []
+            APP.state["sessions"] = sessions
+        sessions.append({
+            "gameId": game_id,
+            "consoleId": console_id,
+            "startedAt": start_ts,
+            "endedAt": now_wall,
+            "durationSec": int(elapsed),
+        })
+        if len(sessions) > 1000:
+            APP.state["sessions"] = sessions[-1000:]
         save_state_unlocked(APP.state)
 
 
@@ -1122,15 +167,19 @@ def auto_backup_game_saves(game_id: str) -> None:
         detected = saves_media.detect_game_save_targets(game, console, exe_path, jogos_dir)
         if not detected["targets"]:
             return
-        bucket_id = game["id"] if detected["scope"] == "game" else console["id"]
+        bucket_id = game_media_folder_name(game) if detected["scope"] == "game" else console_backup_bucket_name(console)
         label = game["title"] if detected["scope"] == "game" else console["name"]
         saves_media.create_save_backup(
             bucket_id=bucket_id,
             label=label,
             targets=detected["targets"],
-            backups_root=get_backups_root(APP.config),
-            keep_last=5,
+            backups_root=get_console_backups_dir(console, APP.config),
+            keep_last=3,
             trigger="auto",
+            base_dir=detected["primaryDir"],
+            console_id=console["id"],
+            game_title=game.get("autoTitle") or game.get("title") or "",
+            scope=detected["scope"],
         )
     except Exception:
         pass
@@ -1139,20 +188,23 @@ def auto_backup_game_saves(game_id: str) -> None:
 def track_playtime_session(game_id: str, proc: subprocess.Popen) -> None:
     """Zero-CPU playtime tracker: OS kernel wakes this daemon thread via proc.wait()."""
     started = time.monotonic()
+    started_wall = int(time.time())
     with SESSIONS_LOCK:
-        ACTIVE_SESSIONS[game_id] = {"startedAt": started, "pid": proc.pid}
+        ACTIVE_SESSIONS[game_id] = {"startedAt": started, "startedWall": started_wall, "pid": proc.pid}
 
     def _waiter():
         try:
             proc.wait()
         finally:
             elapsed = 0
+            s_wall = started_wall
             with SESSIONS_LOCK:
                 sess = ACTIVE_SESSIONS.get(game_id)
                 if sess and sess.get("pid") == proc.pid:
                     elapsed = max(0, int(round(time.monotonic() - sess["startedAt"])))
+                    s_wall = int(sess.get("startedWall") or started_wall)
                     ACTIVE_SESSIONS.pop(game_id, None)
-            record_playtime_seconds(game_id, elapsed)
+            record_playtime_seconds(game_id, elapsed, started_wall=s_wall, ended_wall=int(time.time()))
             if elapsed >= 5:
                 auto_backup_game_saves(game_id)
 
@@ -1163,27 +215,105 @@ def flush_active_sessions() -> None:
     """Save elapsed playtime for any still-running games before launcher shutdown."""
     to_save = []
     now = time.monotonic()
+    now_wall = int(time.time())
     with SESSIONS_LOCK:
         for gid, sess in list(ACTIVE_SESSIONS.items()):
             elapsed = max(0, int(round(now - sess["startedAt"])))
+            s_wall = int(sess.get("startedWall") or max(0, now_wall - elapsed))
             sess["startedAt"] = now
+            sess["startedWall"] = now_wall
             if elapsed >= 2:
-                to_save.append((gid, elapsed))
-    for gid, elapsed in to_save:
-        record_playtime_seconds(gid, elapsed)
+                to_save.append((gid, elapsed, s_wall))
+    for gid, elapsed, s_wall in to_save:
+        record_playtime_seconds(gid, elapsed, started_wall=s_wall, ended_wall=now_wall)
+
+
+META_FIELDS = ("synopsis", "releaseYear", "genres", "wikiUrl", "wikidataId")
+
+
+def metadata_is_stale(gm: dict) -> bool:
+    """Fetched with an older lookup (which could pick the console's or the
+    series' article) and never edited by hand."""
+    if gm.get("metaManual"):
+        return False
+    return int(gm.get("metaVersion") or 0) < covers.META_VERSION
+
+
+def apply_fetched_metadata(gm: dict, fetched: dict | None) -> None:
+    gm["metaFetched"] = True
+    gm["metaVersion"] = covers.META_VERSION
+    gm.pop("metaManual", None)
+    if fetched:
+        for key in META_FIELDS:
+            gm[key] = fetched.get(key) if key != "genres" else list(fetched.get("genres") or [])
+    else:
+        # Nothing convincing found: drop what an older lookup may have got wrong.
+        gm.update({"synopsis": "", "releaseYear": None, "genres": [], "wikiUrl": "", "wikidataId": ""})
+
+
+def patch_library_game_meta(game_id: str, gm: dict) -> None:
+    """Update the cached library entry in place (a full rebuild rescans every folder)."""
+    for g in APP.library.get("games", []):
+        if g["id"] == game_id:
+            g["synopsis"] = str(gm.get("synopsis") or "")
+            g["releaseYear"] = gm.get("releaseYear") or None
+            g["genres"] = list(gm.get("genres") or [])
+            g["wikiUrl"] = str(gm.get("wikiUrl") or "")
+            g["metaFetched"] = bool(gm.get("metaFetched"))
+            g["metaStale"] = metadata_is_stale(gm)
+            g["metaManual"] = bool(gm.get("metaManual"))
+            break
+
+
+def metadata_refresh_worker() -> None:
+    """Background pass that fills synopsis/year/genres for every game that has
+    none yet or was fetched by the older lookup. One game at a time, spaced
+    out; backs off for a while if Wikipedia is unreachable or rate-limiting."""
+    time.sleep(6)
+    while True:
+        pending = []
+        meta_map = APP.state.get("gameMeta", {})
+        for g in APP.library.get("games", []):
+            gm = meta_map.get(g["id"]) if isinstance(meta_map.get(g["id"]), dict) else {}
+            if metadata_is_stale(gm) or not gm.get("metaFetched"):
+                pending.append(g)
+        if not pending:
+            return
+        for game in pending:
+            try:
+                fetched = covers.fetch_game_metadata(game)
+            except covers.LookupUnavailable:
+                break
+            except Exception:
+                continue
+            gm = APP.state.setdefault("gameMeta", {}).setdefault(game["id"], {})
+            if gm.get("metaManual") or (gm.get("metaFetched") and not metadata_is_stale(gm)):
+                continue  # edited or fetched from the game page meanwhile
+            apply_fetched_metadata(gm, fetched)
+            save_state(APP.state)
+            patch_library_game_meta(game["id"], gm)
+            time.sleep(1.5)
+        else:
+            return
+        time.sleep(600)
 
 
 class LauncherState:
     def __init__(self):
         self.config = load_config()
         self.state = load_state(self.config)
-        self.library = build_library(self.config, self.state)
+        self.library = self._build_current_library()
         self.last_ping = time.time()
+
+    def _build_current_library(self) -> dict:
+        with SESSIONS_LOCK:
+            active_snapshot = dict(ACTIVE_SESSIONS)
+        return build_library(self.config, self.state, active_sessions=active_snapshot)
 
     def refresh(self) -> dict:
         self.config = load_config()
         self.state = load_state(self.config)
-        self.library = build_library(self.config, self.state)
+        self.library = self._build_current_library()
         return self.library
 
     def get_console_cfg(self, console_id: str) -> dict | None:
@@ -1206,6 +336,9 @@ SERVER_CODE_MTIME = max(
     int(p.stat().st_mtime)
     for p in (
         LAUNCHER_DIR / "server.py",
+        LAUNCHER_DIR / "storage.py",
+        LAUNCHER_DIR / "scanner.py",
+        LAUNCHER_DIR / "installer.py",
         LAUNCHER_DIR / "covers.py",
         LAUNCHER_DIR / "presets.py",
         LAUNCHER_DIR / "saves_media.py",
@@ -1239,6 +372,49 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    # --- Request origin guard -------------------------------------------------
+    # The server only listens on loopback, but any web page open in any browser
+    # on this PC can still send requests to 127.0.0.1. These checks make sure
+    # only the Monolith window itself (same origin) can use the API.
+
+    def _server_port(self) -> int:
+        try:
+            return int(self.server.server_address[1])
+        except Exception:
+            return int(APP.config.get("port", 47821))
+
+    def _allowed_hosts(self) -> set[str]:
+        port = self._server_port()
+        return {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+
+    def _request_rejection(self, is_post: bool) -> str | None:
+        """Return a reason string if the request must be refused, else None."""
+        allowed = self._allowed_hosts()
+
+        # Host header blocks DNS-rebinding (evil.com resolving to 127.0.0.1).
+        # Non-browser local clients may omit it; browsers always send it.
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host and host not in allowed:
+            return "Host não permitido."
+
+        # Origin is sent by browsers on cross-origin requests and on all POSTs.
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        if origin and origin not in {f"http://{h}" for h in allowed}:
+            return "Origem não permitida."
+
+        # Sec-Fetch-Site: a browser marks requests started by other sites.
+        fetch_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if fetch_site and fetch_site not in ("same-origin", "none"):
+            return "Requisição de outro site bloqueada."
+
+        if is_post:
+            # application/json cannot be sent cross-site without a CORS preflight,
+            # which this server never approves.
+            ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if ctype != "application/json":
+                return "Content-Type deve ser application/json."
+        return None
+
     def read_json_body(self) -> dict:
         length = int(self.headers.get("Content-Length", "0"))
         if length <= 0 or length > 20 * 1024 * 1024:
@@ -1250,6 +426,11 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
+
+        reason = self._request_rejection(is_post=False)
+        if reason:
+            self.send_json({"ok": False, "error": reason}, status=403)
+            return
 
         if path == "/api/health":
             self.send_json({
@@ -1320,10 +501,19 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def handle_get_screenshot(self, game_id: str, filename: str):
+        game = APP.get_game(game_id)
+        if not game:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
         safe_fn = Path(filename).name
-        target = (SCREENSHOTS_DIR / game_id / safe_fn).resolve()
-        root_resolved = SCREENSHOTS_DIR.resolve()
-        if not str(target).startswith(str(root_resolved)) or not target.exists() or not target.is_file():
+        gdir = get_game_screenshots_dir(game, APP.config)
+        target = (gdir / safe_fn).resolve()
+        try:
+            target.relative_to(gdir)
+        except ValueError:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        if not target.exists() or not target.is_file():
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         data = target.read_bytes()
@@ -1338,6 +528,11 @@ class LauncherHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+
+        reason = self._request_rejection(is_post=True)
+        if reason:
+            self.send_json({"ok": False, "error": reason}, status=403)
+            return
 
         try:
             body = self.read_json_body()
@@ -1374,6 +569,8 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             "/api/emulator/extract-archive": self.handle_emulator_extract,
             "/api/emulator/link": self.handle_emulator_link,
             "/api/emulator/open-folder": self.handle_emulator_open_folder,
+            "/api/emulator/bios-open": self.handle_emulator_bios_open,
+            "/api/emulator/bios-fix": self.handle_emulator_bios_fix,
             "/api/settings/library-root": self.handle_change_library_root,
             "/api/screenshots/list": self.handle_screenshots_list,
             "/api/screenshots/pick": self.handle_screenshots_pick,
@@ -1854,6 +1051,49 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             os.startfile(str(folder))
         self.send_json({"ok": True})
 
+    def _console_bios_check(self, body: dict) -> dict | None:
+        console = APP.get_console_cfg(str(body.get("consoleId") or ""))
+        if not console:
+            self.send_json({"ok": False, "error": "Console não encontrado."}, status=404)
+            return None
+        all_exes = [p for p in (resolve_config_path(c.get("exe", "")) for c in APP.config.get("consoles", [])) if p]
+        check = bios_check.check_console(
+            console, resolve_config_path(console.get("exe", "")), resolve_config_path(console.get("folder", "")), all_exes
+        )
+        if not check:
+            self.send_json({"ok": False, "error": "Este emulador não precisa de BIOS."}, status=400)
+            return None
+        return check
+
+    def handle_emulator_bios_open(self, body: dict):
+        check = self._console_bios_check(body)
+        if not check:
+            return
+        folder = Path(check["dir"])
+        # Create the folder the emulator reads from (it may not exist yet), but
+        # never a whole new tree: its parent must already be there.
+        if not folder.exists() and folder.parent.is_dir():
+            folder.mkdir(exist_ok=True)
+        if not folder.exists():
+            self.send_json({"ok": False, "error": "A pasta ainda não existe. Abra o emulador uma vez primeiro."}, status=404)
+            return
+        if os.name == "nt":
+            os.startfile(str(folder))
+        self.send_json({"ok": True})
+
+    def handle_emulator_bios_fix(self, body: dict):
+        # The copy plan is recomputed here; the page only says which console.
+        check = self._console_bios_check(body)
+        if not check:
+            return
+        try:
+            message = bios_check.apply_fix(check)
+        except (ValueError, OSError) as e:
+            self.send_json({"ok": False, "error": str(e)}, status=400)
+            return
+        lib = APP.refresh()
+        self.send_json({"ok": True, "message": message, "library": lib})
+
     def handle_change_library_root(self, body: dict):
         try:
             paths = run_native_picker("folder", "Escolher pasta raiz dos consoles e jogos")
@@ -1875,7 +1115,7 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         if not name:
             self.send_json({"ok": False, "error": "Digite um nome para a lista."}, status=400)
             return
-        icon = str(body.get("icon") or "◈").strip()[:4] or "◈"
+        icon = str(body.get("icon") or "gem").strip()[:24] or "gem"
         color = str(body.get("color") or "#6366f1").strip()[:20] or "#6366f1"
         initial_game_id = body.get("gameId")
 
@@ -1921,7 +1161,7 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             target["name"] = new_name[:60]
 
         if "icon" in body and str(body["icon"]).strip():
-            target["icon"] = str(body["icon"]).strip()[:4]
+            target["icon"] = str(body["icon"]).strip()[:24]
         if "color" in body and str(body["color"]).strip():
             target["color"] = str(body["color"]).strip()[:20]
 
@@ -1991,6 +1231,10 @@ class LauncherHandler(SimpleHTTPRequestHandler):
                 settings["uiSoundVolume"] = max(0.05, min(1.0, float(body["uiSoundVolume"])))
             except (TypeError, ValueError):
                 pass
+        if "cover3dEffect" in body:
+            settings["cover3dEffect"] = bool(body["cover3dEffect"])
+        if "bootIntro" in body:
+            settings["bootIntro"] = bool(body["bootIntro"])
         APP.state["settings"] = settings
         save_state(APP.state)
         self.send_json({"ok": True, "settings": settings})
@@ -2020,6 +1264,56 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         if "notes" in body:
             gm["notes"] = str(body["notes"] or "")[:4000]
 
+        if "completed" in body:
+            comp = bool(body["completed"])
+            gm["completed"] = comp
+            if comp:
+                if int(gm.get("completions") or 0) < 1:
+                    gm["completions"] = 1
+                if not gm.get("completedAt"):
+                    gm["completedAt"] = time.strftime("%Y-%m-%d")
+            else:
+                gm["completions"] = 0
+
+        if "completedAt" in body:
+            raw_date = str(body["completedAt"] or "").strip()[:20]
+            gm["completedAt"] = raw_date
+
+        if any(k in body for k in ("synopsis", "releaseYear", "genres")):
+            if "synopsis" in body:
+                gm["synopsis"] = str(body["synopsis"] or "").strip()[:3000]
+            if "releaseYear" in body:
+                m_year = re.search(r"\b(19[5-9]\d|20\d\d)\b", str(body["releaseYear"] or ""))
+                gm["releaseYear"] = m_year.group(1) if m_year else None
+            if "genres" in body:
+                raw = body["genres"]
+                items = raw if isinstance(raw, list) else str(raw or "").split(",")
+                genres = []
+                for item in items:
+                    g = re.sub(r"\s+", " ", str(item)).strip()[:30]
+                    if g and g.lower() not in {x.lower() for x in genres}:
+                        genres.append(g)
+                gm["genres"] = genres[:4]
+            gm["metaManual"] = True
+            gm["metaFetched"] = True
+            gm["metaVersion"] = covers.META_VERSION
+
+        if "completions" in body:
+            try:
+                cnt = max(0, min(99, int(body["completions"])))
+                gm["completions"] = cnt
+                if cnt > 0:
+                    gm["completed"] = True
+                    if not gm.get("completedAt"):
+                        gm["completedAt"] = time.strftime("%Y-%m-%d")
+                else:
+                    gm["completed"] = False
+            except (TypeError, ValueError):
+                pass
+
+        if "verdict" in body:
+            gm["verdict"] = str(body["verdict"] or "").strip()[:300]
+
         save_state(APP.state)
         lib = APP.refresh()
         self.send_json({"ok": True, "meta": gm, "library": lib})
@@ -2027,31 +1321,30 @@ class LauncherHandler(SimpleHTTPRequestHandler):
     def handle_game_fetch_info(self, body: dict):
         game_id = body.get("gameId")
         force = bool(body.get("force", False))
+        article = str(body.get("article") or "").strip()[:500]
         game = APP.get_game(game_id) if game_id else None
         if not game:
             self.send_json({"ok": False, "error": "Jogo não encontrado."}, status=404)
             return
-        console = APP.get_console_cfg(game["consoleId"])
-        if not console:
-            self.send_json({"ok": False, "error": "Console não encontrado."}, status=404)
-            return
 
-        meta_map = APP.state.setdefault("gameMeta", {})
-        gm = meta_map.setdefault(game_id, {})
-
-        if not force and gm.get("metaFetched") and gm.get("synopsis"):
+        gm = APP.state.setdefault("gameMeta", {}).setdefault(game_id, {})
+        if not force and not article and not metadata_is_stale(gm) and gm.get("metaFetched"):
             self.send_json({"ok": True, "cached": True, "meta": gm})
             return
 
-        fetched = covers.fetch_game_metadata(game, console)
-        gm["metaFetched"] = True
-        if fetched:
-            gm["synopsis"] = fetched.get("synopsis", "")
-            gm["releaseYear"] = fetched.get("releaseYear")
-            gm["genres"] = fetched.get("genres", [])
-            gm["wikiUrl"] = fetched.get("wikiUrl", "")
+        try:
+            fetched = covers.fetch_metadata_from_article(article) if article else covers.fetch_game_metadata(game)
+        except covers.LookupUnavailable:
+            self.send_json({"ok": False, "error": "Não deu para falar com a Wikipédia agora. Tente de novo em instantes."}, status=503)
+            return
+        if article and not fetched:
+            self.send_json({"ok": False, "error": "Artigo não encontrado na Wikipédia."}, status=404)
+            return
+
+        gm = APP.state.setdefault("gameMeta", {}).setdefault(game_id, {})
+        apply_fetched_metadata(gm, fetched)
         save_state(APP.state)
-        APP.library = build_library(APP.config, APP.state)
+        patch_library_game_meta(game_id, gm)
         self.send_json({"ok": True, "found": bool(fetched), "meta": gm})
 
     def handle_home_layout(self, body: dict):
@@ -2219,18 +1512,21 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         console = APP.get_console_cfg(game["consoleId"])
         exe_path = resolve_config_path(console.get("exe", "")) if console else None
         emu_dirs = saves_media.detect_emulator_screenshot_dirs(console, exe_path) if console else []
-        items = saves_media.list_game_screenshots(game_id, SCREENSHOTS_DIR)
+        gdir = get_game_screenshots_dir(game, APP.config)
+        items = saves_media.list_game_screenshots_in_dir(game_id, gdir)
         banner_file = APP.state.get("banners", {}).get(game_id)
         self.send_json({
             "ok": True,
             "screenshots": items,
             "bannerFile": banner_file,
+            "screenshotsDir": str(gdir),
             "emuScreenshotDirs": [str(d) for d in emu_dirs],
         })
 
     def handle_screenshots_pick(self, body: dict):
         game_id = body.get("gameId")
-        if not game_id or not APP.get_game(game_id):
+        game = APP.get_game(game_id) if game_id else None
+        if not game:
             self.send_json({"ok": False, "error": "Jogo não encontrado."}, status=404)
             return
         try:
@@ -2242,7 +1538,7 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             self.send_json({"ok": True, "cancelled": True, "added": 0})
             return
 
-        gdir = SCREENSHOTS_DIR / game_id
+        gdir = get_game_screenshots_dir(game, APP.config)
         gdir.mkdir(parents=True, exist_ok=True)
         added = 0
         for raw in paths:
@@ -2253,13 +1549,14 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             shutil.copy2(src, dest)
             added += 1
 
-        items = saves_media.list_game_screenshots(game_id, SCREENSHOTS_DIR)
+        items = saves_media.list_game_screenshots_in_dir(game_id, gdir)
         self.send_json({"ok": True, "cancelled": False, "added": added, "screenshots": items})
 
     def handle_screenshots_upload(self, body: dict):
         game_id = body.get("gameId")
         data_url = body.get("dataUrl")
-        if not game_id or not APP.get_game(game_id):
+        game = APP.get_game(game_id) if game_id else None
+        if not game:
             self.send_json({"ok": False, "error": "Jogo não encontrado."}, status=404)
             return
         if not data_url or not isinstance(data_url, str) or not data_url.startswith("data:image/"):
@@ -2273,7 +1570,7 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             elif "webp" in header:
                 ext = ".webp"
             raw = base64.b64decode(b64)
-            gdir = SCREENSHOTS_DIR / game_id
+            gdir = get_game_screenshots_dir(game, APP.config)
             gdir.mkdir(parents=True, exist_ok=True)
             dest = unique_dest_path(gdir, f"paste_{int(time.time())}{ext}")
             dest.write_bytes(raw)
@@ -2281,7 +1578,7 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             self.send_json({"ok": False, "error": f"Falha ao salvar print: {e}"}, status=400)
             return
 
-        items = saves_media.list_game_screenshots(game_id, SCREENSHOTS_DIR)
+        items = saves_media.list_game_screenshots_in_dir(game_id, gdir)
         self.send_json({"ok": True, "fileName": dest.name, "screenshots": items})
 
     def handle_screenshots_import_emu(self, body: dict):
@@ -2292,12 +1589,16 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             return
         console = APP.get_console_cfg(game["consoleId"])
         exe_path = resolve_config_path(console.get("exe", "")) if console else None
-        emu_dirs = saves_media.detect_emulator_screenshot_dirs(console, exe_path) if console else []
+        console_shots_root = get_console_screenshots_dir(console, APP.config)
+        emu_dirs = [
+            d for d in (saves_media.detect_emulator_screenshot_dirs(console, exe_path) if console else [])
+            if d.resolve() != console_shots_root
+        ]
         if not emu_dirs:
             self.send_json({"ok": False, "error": "Nenhuma pasta de screenshots encontrada para este emulador."}, status=404)
             return
 
-        gdir = SCREENSHOTS_DIR / game_id
+        gdir = get_game_screenshots_dir(game, APP.config)
         gdir.mkdir(parents=True, exist_ok=True)
         existing_sigs = {(p.name.lower(), p.stat().st_size) for p in gdir.iterdir() if p.is_file()}
 
@@ -2319,7 +1620,7 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             existing_sigs.add((dest.name.lower(), dest.stat().st_size))
             added += 1
 
-        items = saves_media.list_game_screenshots(game_id, SCREENSHOTS_DIR)
+        items = saves_media.list_game_screenshots_in_dir(game_id, gdir)
         self.send_json({
             "ok": True,
             "added": added,
@@ -2330,23 +1631,30 @@ class LauncherHandler(SimpleHTTPRequestHandler):
     def handle_screenshots_delete(self, body: dict):
         game_id = body.get("gameId")
         filename = Path(str(body.get("fileName", ""))).name
-        if not game_id or not filename:
+        game = APP.get_game(game_id) if game_id else None
+        if not game or not filename:
             self.send_json({"ok": False, "error": "Parâmetros inválidos."}, status=400)
             return
-        target = (SCREENSHOTS_DIR / game_id / filename).resolve()
-        if str(target).startswith(str(SCREENSHOTS_DIR.resolve())) and target.exists():
-            target.unlink()
+        gdir = get_game_screenshots_dir(game, APP.config)
+        target = (gdir / filename).resolve()
+        try:
+            target.relative_to(gdir)
+            if target.exists():
+                target.unlink()
+        except ValueError:
+            pass
         banners = APP.state.setdefault("banners", {})
         if banners.get(game_id) == filename:
             banners.pop(game_id, None)
             save_state(APP.state)
-        items = saves_media.list_game_screenshots(game_id, SCREENSHOTS_DIR)
+        items = saves_media.list_game_screenshots_in_dir(game_id, gdir)
         self.send_json({"ok": True, "screenshots": items, "bannerFile": banners.get(game_id)})
 
     def handle_screenshots_set_banner(self, body: dict):
         game_id = body.get("gameId")
         filename = body.get("fileName")
-        if not game_id or not APP.get_game(game_id):
+        game = APP.get_game(game_id) if game_id else None
+        if not game:
             self.send_json({"ok": False, "error": "Jogo não encontrado."}, status=404)
             return
         banners = APP.state.setdefault("banners", {})
@@ -2354,7 +1662,8 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             banners.pop(game_id, None)
         else:
             safe_fn = Path(str(filename)).name
-            if not (SCREENSHOTS_DIR / game_id / safe_fn).exists():
+            gdir = get_game_screenshots_dir(game, APP.config)
+            if not (gdir / safe_fn).exists():
                 self.send_json({"ok": False, "error": "Screenshot não encontrada."}, status=404)
                 return
             banners[game_id] = safe_fn
@@ -2373,14 +1682,21 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         exe_path = resolve_config_path(console.get("exe", "")) if console else None
         jogos_dir = resolve_config_path(console.get("folder", "")) if console else None
         detected = saves_media.detect_game_save_targets(game, console, exe_path, jogos_dir)
-        backups_root = get_backups_root(APP.config)
-        bucket_id = game["id"] if detected["scope"] == "game" else console["id"]
+        backups_root = get_console_backups_dir(console, APP.config)
+        game_bucket = game_media_folder_name(game)
+        console_bucket = console_backup_bucket_name(console)
 
-        # List backups from both game bucket and console bucket if applicable
-        bks = saves_media.list_backups(bucket_id, backups_root)
-        if bucket_id != console["id"]:
-            bks = bks + saves_media.list_backups(console["id"], backups_root)
-            bks.sort(key=lambda b: b["createdAt"], reverse=True)
+        # List backups from game bucket and console bucket (deduplicated by path)
+        seen_paths: set[str] = set()
+        bks: list[dict] = []
+        bucket_candidates = [game_bucket, console_bucket] if detected["scope"] == "game" else [console_bucket]
+        for bkt in bucket_candidates:
+            for item in saves_media.list_backups(bkt, backups_root):
+                key = str(Path(item["path"]).resolve()).lower()
+                if key not in seen_paths:
+                    seen_paths.add(key)
+                    bks.append(item)
+        bks.sort(key=lambda b: b["createdAt"], reverse=True)
 
         self.send_json({
             "ok": True,
@@ -2395,7 +1711,6 @@ class LauncherHandler(SimpleHTTPRequestHandler):
 
     def handle_saves_backup(self, body: dict):
         mode = body.get("mode", "game")
-        backups_root = get_backups_root(APP.config)
 
         if mode == "all":
             created = []
@@ -2416,13 +1731,17 @@ class LauncherHandler(SimpleHTTPRequestHandler):
                 if not targets:
                     continue
                 try:
+                    base_dir = dirs[0] if dirs else None
                     bk = saves_media.create_save_backup(
-                        bucket_id=console["id"],
+                        bucket_id=console_backup_bucket_name(console),
                         label=console["name"],
                         targets=targets,
-                        backups_root=backups_root,
-                        keep_last=5,
+                        backups_root=get_console_backups_dir(console, APP.config),
+                        keep_last=3,
                         trigger="manual",
+                        base_dir=base_dir,
+                        console_id=console["id"],
+                        scope="console",
                     )
                     created.append(bk)
                 except FileNotFoundError:
@@ -2455,7 +1774,8 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             }, status=404)
             return
 
-        bucket_id = game["id"] if detected["scope"] == "game" else console["id"]
+        backups_root = get_console_backups_dir(console, APP.config)
+        bucket_id = game_media_folder_name(game) if detected["scope"] == "game" else console_backup_bucket_name(console)
         label = game["title"] if detected["scope"] == "game" else console["name"]
         try:
             bk = saves_media.create_save_backup(
@@ -2463,8 +1783,12 @@ class LauncherHandler(SimpleHTTPRequestHandler):
                 label=label,
                 targets=detected["targets"],
                 backups_root=backups_root,
-                keep_last=5,
+                keep_last=3,
                 trigger="manual",
+                base_dir=detected["primaryDir"],
+                console_id=console["id"],
+                game_title=game.get("autoTitle") or game.get("title") or "",
+                scope=detected["scope"],
             )
         except Exception as e:
             self.send_json({"ok": False, "error": str(e)}, status=400)
@@ -2481,13 +1805,26 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         if not backup_path_raw:
             self.send_json({"ok": False, "error": "Backup não informado."}, status=400)
             return
-        backups_root = get_backups_root(APP.config)
         zp = Path(backup_path_raw).resolve()
-        if not str(zp).startswith(str(backups_root.resolve())):
+        matched_root = resolve_allowed_backup_root(zp, APP.config)
+        if not matched_root:
             self.send_json({"ok": False, "error": "Caminho de backup inválido."}, status=400)
             return
+
+        target_base_dir = None
+        game_id = body.get("gameId")
+        if game_id:
+            game = APP.get_game(game_id)
+            if game:
+                console = APP.get_console_cfg(game["consoleId"])
+                if console:
+                    exe_path = resolve_config_path(console.get("exe", ""))
+                    jogos_dir = resolve_config_path(console.get("folder", ""))
+                    detected = saves_media.detect_game_save_targets(game, console, exe_path, jogos_dir)
+                    target_base_dir = detected.get("primaryDir")
+
         try:
-            res = saves_media.restore_save_backup(zp, backups_root)
+            res = saves_media.restore_save_backup(zp, matched_root, target_base_dir=target_base_dir)
         except Exception as e:
             self.send_json({"ok": False, "error": f"Falha ao restaurar backup: {e}"}, status=500)
             return
@@ -2499,9 +1836,9 @@ class LauncherHandler(SimpleHTTPRequestHandler):
 
     def handle_saves_delete_backup(self, body: dict):
         backup_path_raw = body.get("path")
-        backups_root = get_backups_root(APP.config)
         zp = Path(str(backup_path_raw or "")).resolve()
-        if str(zp).startswith(str(backups_root.resolve())) and zp.exists() and zp.suffix.lower() == ".zip":
+        matched_root = resolve_allowed_backup_root(zp, APP.config)
+        if matched_root and zp.exists() and zp.suffix.lower() == ".zip":
             zp.unlink()
             self.send_json({"ok": True})
             return
@@ -2548,7 +1885,16 @@ class LauncherHandler(SimpleHTTPRequestHandler):
     def handle_saves_open_folder(self, body: dict):
         target = body.get("target", "backups_root")
         if target == "backups_root":
-            folder = get_backups_root(APP.config)
+            game_id = body.get("gameId")
+            console_id = body.get("consoleId")
+            console = None
+            if game_id:
+                game = APP.get_game(game_id)
+                if game:
+                    console = APP.get_console_cfg(game["consoleId"])
+            elif console_id:
+                console = APP.get_console_cfg(console_id)
+            folder = get_console_backups_dir(console, APP.config) if console else get_backups_root(APP.config)
             folder.mkdir(parents=True, exist_ok=True)
             if os.name == "nt":
                 os.startfile(str(folder))
@@ -2577,6 +1923,7 @@ def run_server(port: int | None = None):
     bind_port = port or int(cfg.get("port", 47821))
     server = ThreadingHTTPServer(("127.0.0.1", bind_port), LauncherHandler)
     print(f"Monolith server running at http://127.0.0.1:{bind_port}")
+    threading.Thread(target=metadata_refresh_worker, name="metadata-refresh", daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -2586,5 +1933,4 @@ def run_server(port: int | None = None):
 
 
 if __name__ == "__main__":
-    p = int(sys.argv[1]) if len(sys.argv) > 1 else None
-    run_server(p)
+    run_server()

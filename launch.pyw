@@ -60,6 +60,83 @@ def find_app_browser() -> str | None:
     return None
 
 
+def force_saved_placement_maximized(profile_dir: Path) -> None:
+    """Chrome restores an app window's last saved placement and ignores --start-maximized.
+    Mark every saved app-window placement as maximized so the window opens maximized."""
+    prefs_path = profile_dir / "Default" / "Preferences"
+    try:
+        prefs = json.loads(prefs_path.read_text(encoding="utf-8"))
+    except Exception:
+        return
+
+    changed = False
+
+    def walk(node):
+        nonlocal changed
+        if isinstance(node, dict):
+            if "maximized" in node and node["maximized"] is not True:
+                node["maximized"] = True
+                changed = True
+            for value in node.values():
+                walk(value)
+
+    browser_prefs = prefs.get("browser", {})
+    walk(browser_prefs.get("app_window_placement", {}))
+    walk(browser_prefs.get("window_placement", {}))
+    if changed:
+        try:
+            prefs_path.write_text(json.dumps(prefs, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+
+
+def maximize_app_window(pid: int, title: str = "Monolith", timeout: float = 15.0) -> None:
+    """Safety net: find the app window (by process id, or by its title) and maximize it.
+    Runs in a background thread; does nothing outside Windows."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+    except Exception:
+        return
+
+    user32 = ctypes.windll.user32
+    enum_proc_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    SW_MAXIMIZE = 3
+
+    def find_window():
+        found = []
+
+        def callback(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            cls = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(hwnd, cls, 64)
+            if cls.value != "Chrome_WidgetWin_1":
+                return True
+            owner_pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner_pid))
+            text = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, text, 256)
+            if owner_pid.value == pid or text.value == title:
+                found.append(hwnd)
+                return False
+            return True
+
+        user32.EnumWindows(enum_proc_type(callback), 0)
+        return found[0] if found else None
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        hwnd = find_window()
+        if hwnd:
+            if not user32.IsZoomed(hwnd):
+                user32.ShowWindow(hwnd, SW_MAXIMIZE)
+            return
+        time.sleep(0.15)
+
+
 def main():
     cfg = server.load_config()
     port = int(cfg.get("port", 47821))
@@ -90,16 +167,24 @@ def main():
     profile_dir.mkdir(parents=True, exist_ok=True)
 
     if browser:
+        force_saved_placement_maximized(profile_dir)
         cmd = [
             browser,
             f"--app={url}",
             f"--user-data-dir={profile_dir}",
-            "--window-size=1360,820",
+            "--start-maximized",
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-sync",
+            "--autoplay-policy=no-user-gesture-required",
         ]
         proc = subprocess.Popen(cmd)
+        maximizer = threading.Thread(target=maximize_app_window, args=(proc.pid,), daemon=True)
+        maximizer.start()
+        if not owns_server:
+            # Server already running elsewhere: this process exits right away, so let the
+            # maximize step finish first.
+            maximizer.join()
         if owns_server:
             try:
                 proc.wait()
@@ -111,7 +196,6 @@ def main():
     else:
         webbrowser.open(url)
         if owns_server:
-            # Keep alive while frontend pings
             server.APP.last_ping = time.time()
             try:
                 while time.time() - server.APP.last_ping < 30:

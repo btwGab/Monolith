@@ -1,0 +1,410 @@
+"""Automated smoke & regression test suite for Monolith (Python stdlib unittest, zero deps).
+
+Run from repository root:
+    python -m unittest discover -s Launcher/tests -v
+"""
+import base64
+import http.server
+import io
+import json
+import mimetypes
+import os
+import pathlib
+import re
+import sys
+import tempfile
+import time
+import unittest
+import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
+
+LAUNCHER_DIR = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(LAUNCHER_DIR))
+
+import server  # noqa: E402
+
+
+def _get_handler_class():
+    return next(
+        v
+        for v in vars(server).values()
+        if isinstance(v, type)
+        and issubclass(v, http.server.BaseHTTPRequestHandler)
+        and v.__module__ == "server"
+    )
+
+
+class _FakeServer:
+    server_address = ("127.0.0.1", 47821)
+
+    def __init__(self):
+        self.shutdown_called = False
+
+    def shutdown(self):
+        self.shutdown_called = True
+
+
+class _FakeProc:
+    def __init__(self):
+        self.terminated = False
+
+    def poll(self):
+        return None
+
+    def terminate(self):
+        self.terminated = True
+
+
+def _make_dummy_handler():
+    handler_cls = _get_handler_class()
+
+    class DummyHandler(handler_cls):
+        def __init__(self):
+            self.server = _FakeServer()
+            self.last_status = None
+            self.last_payload = None
+
+        def post_json(self, path: str, payload: dict, extra_headers: dict | None = None):
+            raw = json.dumps(payload).encode("utf-8")
+            self.path = path
+            self.headers = {
+                "Content-Length": str(len(raw)),
+                "Content-Type": "application/json",
+                "Host": "127.0.0.1:47821",
+            }
+            if extra_headers:
+                for k, v in extra_headers.items():
+                    if v is None:
+                        self.headers.pop(k, None)
+                    else:
+                        self.headers[k] = v
+            self.rfile = io.BytesIO(raw)
+            self.last_status = None
+            self.last_payload = None
+            self.do_POST()
+
+        def get(self, path: str, extra_headers: dict | None = None):
+            self.path = path
+            self.headers = {"Host": "127.0.0.1:47821"}
+            self.headers.update(extra_headers or {})
+            self.last_status = None
+            self.last_payload = None
+            self.do_GET()
+
+        def send_json(self, data, status=200):
+            self.last_status = status
+            self.last_payload = data
+
+    return DummyHandler()
+
+
+class MonolithBackendTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.td = pathlib.Path(self._tmp.name)
+        self.console_dir = self.td / "Arquivos" / "Super Nintendo"
+        self.jogos_dir = self.console_dir / "Jogos"
+        self.jogos_dir.mkdir(parents=True)
+
+        self.rom_file = self.jogos_dir / "Chrono Trigger (USA).sfc"
+        self.rom_file.write_bytes(b"fake-rom-data")
+        self.sav_file = self.jogos_dir / "Chrono Trigger (USA).srm"
+        self.sav_file.write_bytes(b"original-save-v1")
+
+        # Redirect storage paths cleanly to temp dir
+        self._orig_paths = (
+            server.STATE_PATH,
+            server.CONFIG_PATH,
+            server.LEGACY_SCREENSHOTS_DIR,
+            server.LEGACY_BACKUPS_DIR,
+        )
+        self._set_paths(
+            self.td / "state.json",
+            self.td / "config.json",
+            self.td / "legacy_shots",
+            self.td / "legacy_bks",
+        )
+
+        cfg = {
+            "appName": "Monolith",
+            "defaultFullscreen": True,
+            "libraryRoot": str(self.td / "Arquivos"),
+            "consoles": [
+                {
+                    "id": "snes",
+                    "name": "Super Nintendo",
+                    "shortName": "SNES",
+                    "accent": "#7b61ff",
+                    "gradient": ["#4c1d95", "#7b61ff"],
+                    "exe": "",
+                    "args": ["{rom}"],
+                    "fullscreenArgs": [],
+                    "folder": str(self.jogos_dir),
+                    "extensions": [".sfc"],
+                    "recursive": False,
+                }
+            ],
+        }
+        server.save_config(cfg)
+        server.APP.refresh()
+        self.gid = server.APP.library["games"][0]["id"]
+        self.h = _make_dummy_handler()
+
+    def _set_paths(self, state_p, config_p, leg_shots_p, leg_bks_p):
+        server.STATE_PATH = state_p
+        server.CONFIG_PATH = config_p
+        server.LEGACY_SCREENSHOTS_DIR = leg_shots_p
+        server.LEGACY_BACKUPS_DIR = leg_bks_p
+        if hasattr(server, "storage"):
+            server.storage.STATE_PATH = state_p
+            server.storage.CONFIG_PATH = config_p
+            server.storage.LEGACY_SCREENSHOTS_DIR = leg_shots_p
+            server.storage.LEGACY_BACKUPS_DIR = leg_bks_p
+
+    def tearDown(self):
+        self._set_paths(*self._orig_paths)
+        server.APP.refresh()
+        self._tmp.cleanup()
+
+    def test_playtime_sessions_and_hof_persistence(self):
+        now = time.time()
+        server.record_playtime_seconds(self.gid, 1800, started_wall=now - 1800, ended_wall=now)
+        server.APP.refresh()
+        lib = server.APP.library
+        self.assertEqual(lib["games"][0]["playtimeSeconds"], 1800)
+        self.assertEqual(len(lib["sessions"]), 1)
+        self.assertEqual(lib["sessions"][0]["consoleId"], "snes")
+
+        self.h.post_json("/api/game/meta", {
+            "gameId": self.gid,
+            "completed": True,
+            "completedAt": "2026-12-08",
+            "completions": 2,
+            "verdict": "Classico absoluto",
+        })
+        self.assertEqual(self.h.last_status, 200)
+
+        self.h.post_json("/api/settings", {"cover3dEffect": False, "bootIntro": False})
+        self.assertEqual(self.h.last_status, 200)
+
+        server.APP.refresh()
+        g = server.APP.library["games"][0]
+        self.assertTrue(g["completed"])
+        self.assertEqual(g["completedAt"], "2026-12-08")
+        self.assertEqual(g["completions"], 2)
+        self.assertEqual(g["verdict"], "Classico absoluto")
+        self.assertFalse(server.APP.library["settings"]["cover3dEffect"])
+        self.assertFalse(server.APP.library["settings"]["bootIntro"])
+
+    def test_lists_preserve_vector_icon_keys(self):
+        self.h.post_json("/api/lists/create", {"name": "Classicos", "icon": "trophy", "color": "#f59e0b"})
+        self.assertEqual(self.h.last_status, 200)
+        server.APP.refresh()
+        created = next((l for l in server.APP.library["lists"] if l["name"] == "Classicos"), None)
+        self.assertIsNotNone(created)
+        self.assertEqual(created["icon"], "trophy")
+
+    def test_per_console_screenshots_and_banner(self):
+        tiny_png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 24).decode("ascii")
+        self.h.post_json("/api/screenshots/upload", {"gameId": self.gid, "dataUrl": f"data:image/png;base64,{tiny_png}"})
+        self.assertEqual(self.h.last_status, 200)
+        fn = self.h.last_payload["fileName"]
+        expected = self.console_dir / "Screenshots" / "Chrono_Trigger" / fn
+        self.assertTrue(expected.exists())
+
+        self.h.post_json("/api/screenshots/set-banner", {"gameId": self.gid, "fileName": fn})
+        self.assertEqual(self.h.last_status, 200)
+        self.assertEqual(self.h.last_payload["library"]["games"][0]["bannerFile"], fn)
+
+        self.h.post_json("/api/screenshots/delete", {"gameId": self.gid, "fileName": fn})
+        self.assertEqual(self.h.last_status, 200)
+        self.assertFalse(expected.exists())
+
+    def test_per_console_backups_max_3_and_restore(self):
+        # Create 4 sequential backups with distinct mtimes and verify pruning keeps at most 3
+        bk_dir = self.console_dir / "Backups" / "Chrono_Trigger"
+        created_paths = []
+        for i in range(4):
+            self.sav_file.write_bytes(f"save-v{i}".encode())
+            self.h.post_json("/api/saves/backup", {"gameId": self.gid})
+            self.assertEqual(self.h.last_status, 200)
+            p = pathlib.Path(self.h.last_payload["backup"]["path"])
+            # Ensure distinct filenames/mtimes if created within same second
+            if p in created_paths:
+                alt = p.with_name(f"Chrono_Trigger_20261208_00000{i}.zip")
+                p.rename(alt)
+                p = alt
+            os.utime(p, (1700000000 + i * 10, 1700000000 + i * 10))
+            created_paths.append(p)
+
+        # Trigger one more backup so pruning enforces max 3 regular zips
+        self.sav_file.write_bytes(b"save-final")
+        self.h.post_json("/api/saves/backup", {"gameId": self.gid})
+        self.assertEqual(self.h.last_status, 200)
+        regular = [p for p in bk_dir.glob("*.zip") if not p.name.startswith("pre_restore_")]
+        self.assertLessEqual(len(regular), 3)
+
+        # Corrupt save and restore latest backup
+        latest = pathlib.Path(self.h.last_payload["backup"]["path"])
+        self.sav_file.write_bytes(b"corrupted")
+        self.h.post_json("/api/saves/restore", {"gameId": self.gid, "path": str(latest)})
+        self.assertEqual(self.h.last_status, 200)
+        self.assertEqual(self.sav_file.read_bytes(), b"save-final")
+
+        # Delete backup
+        self.h.post_json("/api/saves/delete-backup", {"path": str(latest)})
+        self.assertEqual(self.h.last_status, 200)
+        self.assertFalse(latest.exists())
+
+    def test_shutdown_route(self):
+        self.h.post_json("/api/shutdown", {})
+        self.assertEqual(self.h.last_status, 200)
+        time.sleep(0.1)
+        self.assertTrue(self.h.server.shutdown_called)
+
+    def test_same_origin_post_is_accepted(self):
+        self.h.post_json(
+            "/api/settings",
+            {"bootIntro": False},
+            {"Origin": "http://127.0.0.1:47821", "Sec-Fetch-Site": "same-origin"},
+        )
+        self.assertEqual(self.h.last_status, 200)
+
+    def test_cross_site_requests_are_blocked(self):
+        """A web page on another site must not be able to drive the local API (CSRF / DNS rebinding)."""
+        exe_before = server.load_config()["consoles"][0]["exe"]
+        blocked_cases = [
+            {"Origin": "https://evil.example"},
+            {"Origin": "null"},
+            {"Origin": "http://127.0.0.1:9999"},
+            {"Host": "evil.example:47821"},
+            {"Sec-Fetch-Site": "cross-site"},
+            {"Content-Type": "text/plain"},
+            {"Content-Type": None},
+        ]
+        for headers in blocked_cases:
+            with self.subTest(headers=headers):
+                self.h.post_json(
+                    "/api/emulator/link",
+                    {"consoleId": "snes", "exePath": sys.executable, "args": ["/c", "calc"]},
+                    headers,
+                )
+                self.assertEqual(self.h.last_status, 403)
+                self.assertFalse(self.h.last_payload["ok"])
+
+        self.h.post_json("/api/shutdown", {}, {"Origin": "https://evil.example"})
+        self.assertEqual(self.h.last_status, 403)
+        time.sleep(0.1)
+        self.assertFalse(self.h.server.shutdown_called)
+        self.assertEqual(server.load_config()["consoles"][0]["exe"], exe_before)
+
+    def test_get_with_foreign_host_is_blocked(self):
+        self.h.get("/api/library", {"Host": "rebind.evil.example:47821"})
+        self.assertEqual(self.h.last_status, 403)
+        self.h.get("/api/health")
+        self.assertEqual(self.h.last_status, 200)
+        self.assertTrue(self.h.last_payload["ok"])
+
+
+class MonolithStaticAndPortabilityTests(unittest.TestCase):
+    def test_mime_types_for_svg_and_js(self):
+        svg_type, _ = mimetypes.guess_type("emblem.svg")
+        self.assertEqual(svg_type, "image/svg+xml")
+        js_type, _ = mimetypes.guess_type("main.js")
+        self.assertIn(js_type, ("text/javascript", "application/javascript"))
+
+    def test_es_module_imports_match_exports(self):
+        js_dir = LAUNCHER_DIR / "web" / "js"
+        files = sorted(js_dir.glob("*.js"))
+        self.assertGreaterEqual(len(files), 8)
+        exports_map = {}
+        all_exports = set()
+        for f in files:
+            src = f.read_text(encoding="utf-8")
+            exps = set(re.findall(r"^export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z0-9_$]+)", src, re.M))
+            exports_map[f.name] = exps
+            all_exports.update(exps)
+
+        for f in files:
+            src = f.read_text(encoding="utf-8")
+            imported = set()
+            for names_str, target in re.findall(r'import\s*\{([^}]+)\}\s*from\s*"\.\/([^"]+)";', src):
+                self.assertIn(target, exports_map, f"{f.name} imports unknown module {target}")
+                for n in [s.strip() for s in names_str.split(",") if s.strip()]:
+                    imported.add(n)
+                    self.assertIn(n, exports_map[target], f"{f.name} imports missing '{n}' from {target}")
+
+            own = exports_map[f.name] | set(re.findall(r"(?:^|\s)(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*\(", src))
+            body = re.sub(r'import\s*\{[^}]+\}\s*from\s*"[^"]+";', "", src)
+            body = re.sub(r"/\*[\s\S]*?\*/|//[^\n]*", "", body)
+            body = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', body)
+            for sym in all_exports:
+                if sym in own or sym in imported:
+                    continue
+                self.assertIsNone(
+                    re.search(rf"(?<![.\w$]){re.escape(sym)}(?![\w$:])", body),
+                    f"{f.name} references '{sym}' without importing it or using nav.{sym}",
+                )
+
+    def test_html_svg_and_css_integrity(self):
+        html = (LAUNCHER_DIR / "web" / "index.html").read_text(encoding="utf-8")
+        HTMLParser().feed(html)
+        self.assertIn('id="fullscreen-toggle"', html)
+        self.assertNotIn('id="app-fullscreen-btn"', html)
+        self.assertNotIn('id="app-minimize-btn"', html)
+        self.assertNotIn('id="app-maximize-btn"', html)
+        self.assertNotIn('id="app-close-btn"', html)
+
+        for svg_path in (LAUNCHER_DIR / "web" / "assets").glob("*.svg"):
+            root = ET.fromstring(svg_path.read_text(encoding="utf-8"))
+            self.assertTrue(root.tag.endswith("svg"), f"Invalid SVG: {svg_path}")
+
+        css_files = [LAUNCHER_DIR / "web" / "styles.css"]
+        css_dir = LAUNCHER_DIR / "web" / "css"
+        if css_dir.exists():
+            css_files.extend(sorted(css_dir.glob("*.css")))
+        for cf in css_files:
+            nc = re.sub(r"/\*.*?\*/", "", cf.read_text(encoding="utf-8"), flags=re.S)
+            self.assertEqual(nc.count("{"), nc.count("}"), f"Unbalanced CSS braces in {cf.name}")
+
+    def test_zero_pictorial_emojis_in_ui_and_docs(self):
+        emoji_rx = re.compile(r"[\U0001F300-\U0001FAFF\u26A0\u2699\u270F\uFE0F\u23F0-\u23FF]+")
+        targets = [
+            LAUNCHER_DIR / "web" / "index.html",
+            LAUNCHER_DIR / "web" / "styles.css",
+            LAUNCHER_DIR / "server.py",
+            LAUNCHER_DIR / "ESPECIFICACAO.md",
+        ]
+        for folder in (LAUNCHER_DIR / "web" / "js", LAUNCHER_DIR / "web" / "css"):
+            if folder.exists():
+                targets.extend(sorted(folder.glob("*.*")))
+        app_js = LAUNCHER_DIR / "web" / "app.js"
+        if app_js.exists():
+            targets.append(app_js)
+
+        for p in targets:
+            if not p.exists():
+                continue
+            txt = p.read_text(encoding="utf-8")
+            self.assertIsNone(emoji_rx.search(txt), f"Pictorial emoji found in {p.relative_to(LAUNCHER_DIR)}")
+
+    def test_zero_hardcoded_personal_paths(self):
+        bad_patterns = [re.compile(p, re.I) for p in [r"D:\\Games", r"D:/Games", r"\bgabri\b"]]
+        skip_dirs = {"data", "__pycache__", ".git", "assets", "tests"}
+        text_exts = {".py", ".pyw", ".html", ".css", ".js", ".json", ".md", ".bat", ".vbs", ".txt"}
+        leaks = []
+        for root, dirs, files in os.walk(LAUNCHER_DIR):
+            dirs[:] = [d for d in dirs if d not in skip_dirs]
+            for fn in files:
+                p = pathlib.Path(root) / fn
+                if p.suffix.lower() not in text_exts:
+                    continue
+                content = p.read_text(encoding="utf-8", errors="ignore")
+                for rx in bad_patterns:
+                    if rx.search(content):
+                        leaks.append((str(p.relative_to(LAUNCHER_DIR)), rx.pattern))
+        self.assertEqual(leaks, [], f"Portability leaks found: {leaks}")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,406 @@
+# Monolith — Especificação Completa do Aplicativo
+
+Documento técnico e funcional de ponta a ponta do **Monolith**, um launcher de emulação local, portável e sem dependências externas para Windows (com aplicativo complementar para Android).
+
+---
+
+## 1. Visão Geral e Filosofia do Projeto
+
+O **Monolith** é um hub unificado de jogos de emulação projetado para oferecer a experiência visual e tátil de um cliente desktop moderno (inspirado em Steam, Playnite, Nintendo Switch, Nintendo 3DS e PS5) mantendo simplicidade radical na arquitetura:
+
+- **Zero dependências externas**: backend 100% em **Python 3 (biblioteca padrão)** e frontend 100% em **HTML5, CSS3 e JavaScript puro** (sem Node.js, Electron, React, bancos de dados ou instaladores).
+- **100% local e offline-first**: nenhum login, conta ou dependência de nuvem. A internet é usada apenas de forma opcional e assíncrona para buscar capas e sinopses de jogos.
+- **Portabilidade total**: nenhum caminho pessoal fixo no código. Todo caminho gravado em `config.json` é armazenado de forma relativa à raiz do projeto sempre que possível, permitindo mover a pasta inteira para outro disco ou PC sem perder a biblioteca.
+- **Desempenho silencioso**: rastreamento de tempo de jogo orientado a eventos do sistema operacional (`proc.wait()`, 0% CPU em idle), navegação por controle suspensa quando não há gamepad conectado (0% CPU) e animações compostas puramente na GPU (`transform` / `opacity`).
+
+---
+
+## 2. Requisitos do Sistema
+
+### 2.1 Monolith Desktop (Windows)
+| Requisito | Especificação |
+| :--- | :--- |
+| **Sistema Operacional** | Windows 10 ou Windows 11 (x64) |
+| **Runtime** | Python 3.10+ (`pythonw` no `PATH`, ou o Python Launcher `pyw` como alternativa) |
+| **Navegador App Mode** | Google Chrome (prioridade) ou Microsoft Edge, usado em modo `--app --start-maximized`; fallback automático para o navegador padrão |
+| **Extração de Arquivos** | Nativa para `.zip` (`zipfile` do Python) e via `tar` nativo do Windows para `.7z` e `.rar` |
+| **Seletor de Arquivos** | `tkinter` (incluso na instalação padrão do Python para Windows) |
+| **Dependências `pip` / `npm`** | Nenhuma |
+| **Rede** | Opcional (apenas para busca automática de capas e sinopses) |
+
+### 2.2 Monolith Android (Companion App — `LauncherAndroid/`)
+> O app Android é um projeto separado e **não faz parte desta pasta `Launcher/`**; esta seção descreve apenas seus requisitos.
+
+| Requisito | Especificação |
+| :--- | :--- |
+| **Plataforma** | Android 8.0+ (Kotlin + Jetpack Compose + Material 3) |
+| **Armazenamento** | Acesso a pasta raiz única configurada pelo usuário (auto-organizada por console) |
+| **Execução** | Abertura direta de ROMs via *Intents* nativos para os emuladores instalados no aparelho |
+
+---
+
+## 3. Arquitetura de Ponta a Ponta
+
+O Monolith Desktop opera no padrão **Local Web App Container**:
+
+```mermaid
+flowchart LR
+    VBS["Monolith.vbs / Atalho"] --> LAUNCH["launch.pyw"]
+    LAUNCH --> SRV["server.py (HTTP + Sessões)"]
+    LAUNCH --> WIN["Edge / Chrome (--app --start-maximized)"]
+    WIN <-->|"HTTP + JSON (/api/*)"| SRV
+    SRV --> STORE["storage.py (Config, State, Caminhos)"]
+    SRV --> SCAN["scanner.py (Scanner de ROMs)"]
+    SRV --> INST["installer.py (Extrator & Instalador)"]
+    SRV --> COVERS["covers.py (Capas + Wikipedia/Wikidata)"]
+    SCAN --> BIOS["bios_check.py (BIOS, chaves e firmware)"]
+    SRV --> SAVES["saves_media.py (Saves + Screenshots)"]
+    INST --> PICKER["file_picker.py (Seletor Nativo)"]
+    SCAN --> PRESETS["presets.py (Catálogo de Consoles)"]
+    STORE --> FS["Arquivos/<Console>/(Jogos | Emulador | Screenshots | Backups)"]
+    STORE --> DATA["Launcher/data/(config.json | state.json | covers/)"]
+```
+
+### 3.1 Grafo de Dependências (Sem Ciclos)
+- **Backend Python**: `presets / covers / saves_media` → `storage` → `scanner` → `installer` → `server` → `launch.pyw`.
+- **Frontend ES Modules (zero build step)**: `icons.js / sounds.js / boot.js` → `js/state.js` → `js/api.js` → módulos de tela (`sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`) → `js/main.js` (orquestrador + registro `nav.*` para evitar importações circulares).
+- **CSS em Cascata Ordenada**: `web/styles.css` importa os 6 módulos em `web/css/` na ordem exata de cascata; o `server.py` envia `Cache-Control: no-store` para `.html`, `.js`, `.css` e `.svg` (eliminando query strings `?v=` manuais).
+
+### 3.2 Ciclo de Vida da Execução
+1. **Inicialização silenciosa**: o usuário abre `Monolith.vbs` (ou o atalho gerado por `Criar Atalho.bat`), que dispara `pythonw launch.pyw` sem exibir janela de console (se `pythonw` não estiver no `PATH`, tenta `pyw`; se nenhum existir, exibe um aviso pedindo a instalação do Python 3).
+2. **Servidor local inteligente (`launch.pyw`)**:
+   - Consulta `GET /api/health` na porta configurada (`47821` por padrão).
+   - Se já houver um servidor antigo de uma versão anterior do código (`codeMtime` desatualizado), envia `POST /api/shutdown` para reciclar o processo automaticamente.
+   - Sobe um `ThreadingHTTPServer` em `127.0.0.1:<porta>` em thread daemon.
+3. **Janela nativa em modo App (`--start-maximized`)**:
+   - Localiza o Chrome (Arquivos de Programas ou `LocalAppData`) e, se não houver, o Edge, e abre com `--app=http://127.0.0.1:47821/`, `--user-data-dir=Launcher/data/app_profile`, `--start-maximized`, `--no-first-run`, `--no-default-browser-check`, `--disable-sync` e `--autoplay-policy=no-user-gesture-required` (permitindo que o acorde de abertura toque imediatamente).
+   - **Sempre maximizado**: o Chrome reabre a janela de app no último tamanho salvo no perfil e ignora `--start-maximized`. Por isso o `launch.pyw` marca como maximizada a posição salva em `data/app_profile/Default/Preferences` antes de abrir (`force_saved_placement_maximized`) e, como garantia, localiza a janela (pelo processo ou pelo título "Monolith") e a maximiza via Win32 (`maximize_app_window`).
+   - Utiliza os controles nativos da janela do Windows (`_ [] X`) mantendo a barra de tarefas visível embaixo sem bordas extras ou duplicação de botões.
+   - **Fallback sem Chrome/Edge**: abre a URL no navegador padrão do sistema; nesse modo o servidor permanece ativo enquanto a página enviar `POST /api/ping` (heartbeat) e se encerra após 30s sem sinal.
+4. **Encerramento limpo**:
+   - Ao fechar a janela do Monolith (`×` nativo do Windows ou `Alt + F4`), o `launch.pyw` detecta o encerramento via `proc.wait()`, executa `flush_active_sessions()` (gravando o tempo de qualquer jogo ainda aberto) e desliga o `ThreadingHTTPServer` sem deixar processos órfãos.
+   - Se o servidor já estava rodando (outra janela aberta) e o código não mudou, a nova janela apenas se conecta a ele, sem assumir o controle do seu ciclo de vida.
+
+---
+
+## 4. Estrutura de Arquivos e Organização de Dados
+
+### 4.1 Código do Launcher (`Launcher/`)
+
+#### Backend Python
+| Arquivo | Responsabilidade |
+| :--- | :--- |
+| `Monolith.vbs` | Inicializador silencioso sem janela de terminal (`pythonw`, com fallback para `pyw`) |
+| `config.example.json` | Modelo mínimo de `config.json` (nome, porta `47821`, tela cheia padrão, `libraryRoot` e lista de consoles vazia) |
+| `Criar Atalho.bat` | Gera atalho `.lnk` com ícone oficial do Monolith na Área de Trabalho / pasta raiz |
+| `launch.pyw` | Orquestrador de startup: gerencia o servidor HTTP e a janela `--app --start-maximized` |
+| `storage.py` | Caminhos portáveis, `config.json`, `state.json`, diretórios por console (`Screenshots/`, `Backups/`) e migração automática |
+| `scanner.py` | Varredura de ROMs (`scan_console_games`), limpeza de títulos, IDs estáveis e montagem de `build_library` |
+| `installer.py` | Diálogos nativos, extração `.zip`/`.7z`/`.rar`, detecção de console e instalação de jogos/emuladores |
+| `server.py` | Servidor HTTP local (`127.0.0.1`), estado em memória (`APP`), rastreamento de sessões ao vivo, rotas REST e bloqueio de requisições de outros sites (`_request_rejection`) |
+| `covers.py` | Motor de capas multi-provedor (`COVER_ENGINE_VERSION = 2`) e busca de sinopse, ano e gêneros (Wikipédia para achar o artigo, Wikidata para confirmar que é um jogo; `META_VERSION = 2`) |
+| `bios_check.py` | Checagem de BIOS (PS1/DuckStation, PS2/PCSX2), chaves e firmware (Switch: família yuzu/Eden e Ryujinx) e firmware do PS3 (RPCS3), olhando onde cada emulador procura, e cópia segura quando o arquivo está em outro lugar do PC |
+| `saves_media.py` | Detecção de pastas de saves e screenshots por emulador, compactação `.zip`, limite de 3 backups e restauração segura |
+| `presets.py` | Catálogo de 14 presets prontos de consoles adicionais e detecção automática por extensão / manifesto / Title ID |
+| `file_picker.py` | Processo isolado para seletores nativos do Windows (arquivos, imagens, pastas) |
+| `tests/test_metadata_bios.py` | Testes offline da escolha de artigo (títulos, tipo de item, ano, gêneros, falha de rede) e da checagem de BIOS em pastas temporárias |
+| `tests/test_smoke.py` | Suíte automatizada `unittest` com 13 testes (backend, backups máx. 3, screenshots, Hall da Fama, bloqueio de requisições de outros sites, integridade de ES Modules/CSS/SVG, zero emojis e portabilidade) |
+| `assets/` | Ícone oficial: `monolith.svg` (vetor mestre), `monolith.png` (512 px) e `monolith.ico` (16 a 256 px, usado pelo atalho), todos gerados por `tools/render_icons.py` |
+| `tools/render_icons.py` | Ferramenta de desenvolvimento (não usada pelo app) onde fica a geometria do ícone (`build_svg`, `FACET_HALF_WIDTH`): gera `assets/monolith.svg`, `monolith.png`, `monolith.ico`, `web/favicon.ico`, `web/icon.png` e `web/favicon.svg`; `--preview` gera só uma folha de prévia. Requer Chrome/Edge e Pillow |
+
+#### Frontend Web (`Launcher/web/`)
+| Arquivo | Responsabilidade |
+| :--- | :--- |
+| `index.html` | Shell principal, overlay da intro de boot, barra superior, sidebar, modais e lightbox |
+| `styles.css` | Ponto de entrada CSS que importa os 6 módulos ordenados em `web/css/` |
+| `css/01-base-shell.css` | Tokens, 4 temas (`graphite`, `oled`, `steam`, `retro`), densidade de cards, topbar, sidebar e botões |
+| `css/02-game-page.css` | Hero da Página do Jogo, galeria de screenshots/lightbox, painel de saves, HUD do controle e modal de Aparência |
+| `css/03-library-lists.css` | Prateleiras da Home, cards de capa e tela Minhas Listas |
+| `css/04-emulators-manage.css` | Abas Emuladores e Gerenciar, controles de capa e estados vazios |
+| `css/05-modals-effects.css` | Modais gerais, toasts e motor visual do efeito 3D holográfico nas capas |
+| `css/06-stats-hof-boot.css` | Estatísticas + Diário 3DS, Hall da Fama, ícones SVG e animação da Intro de Boot |
+| `icons.js` | Biblioteca própria de 31 ícones vetoriais geométricos em SVG (zero emojis) + `LEGACY_ICON_MAP`, que converte emojis/símbolos antigos salvos em `state.json` para as chaves vetoriais |
+| `assets/` | Emblemas vetoriais dedicados (`emblem-trophy.svg`, `emblem-gamepad.svg`) |
+| `favicon.ico`, `favicon.svg`, `icon.png` | Ícones da janela/aba do aplicativo, gerados por `tools/render_icons.py`; o `favicon.svg` (variante com a face de luz mais larga para 16 a 32 px) também é o ícone da barra superior |
+| `sounds.js` | Sintetizador Web Audio API sem arquivos MP3 externos (perfis `Switch`, `PS5`, `Desligado` + acorde de boot) |
+| `boot.js` | Sequência da intro de abertura (~2,5s + fade 0,56s; a animação em si fica em `css/06-stats-hof-boot.css`), acorde sincronizado com o acendimento da face de luz, cache instantâneo em `localStorage` e pulo por clique/tecla |
+| `gamepad.js` | Navegação espacial 2D via Web Gamepad API com HUD discreto e atalhos de controle |
+| `js/state.js` | Estado compartilhado (`state`), referências DOM (`els`), helpers de ícones e registro `nav` |
+| `js/api.js` | Cliente HTTP (`apiGet`/`apiPost`), formatadores, toasts, renderização de capas/cards e ações de execução |
+| `js/sidebar.js` | Árvore da barra lateral esquerda com reordenação drag-and-drop de grupos e jogos |
+| `js/home.js` | Início da Biblioteca (prateleiras customizáveis com cores/ordem) e tela Minhas Listas |
+| `js/game-page.js` | Página do Jogo completa (sinopse, notas, avaliação, capas, galeria/lightbox de prints e painel de saves) |
+| `js/emulators-manage.js` | Abas Emuladores e Gerenciar Biblioteca (adicionar/remover jogos e consoles) |
+| `js/stats.js` | Estatísticas, Diário estilo *3DS Activity Log*, Hall da Fama, sorteador de jogos e modal de zeramento |
+| `js/modals.js` | Modais de List Picker, Editor de Listas, Integrar Emulador, Criar Console e Aparência |
+| `js/main.js` | Ponto de entrada (`<script type="module">`), navegação entre abas, tilt 3D, atalhos globais e heartbeat |
+
+### 4.2 Separação entre Dados do Launcher e Biblioteca de Jogos
+Todo conteúdo pessoal é mantido fora do controle de versão (`.gitignore` bloqueia `data/`, caches e executáveis):
+
+```text
+<Raiz>/
+├── Launcher/
+│   ├── ... (código versionável e portável)
+│   └── data/                        # Ignorado pelo Git
+│       ├── config.json              # Consoles, pastas, emuladores, porta, libraryRoot
+│       ├── state.json               # Listas, tempo de jogo, sessões, notas, notas 1-5, Hall da Fama, layouts, preferências
+│       ├── covers/                  # Cache local de capas baixadas ou enviadas (<gameId>.png/jpg/webp)
+│       └── app_profile/             # Perfil isolado do navegador em modo App
+└── Arquivos/                        # libraryRoot configurável pelo usuário
+    └── <Console>/
+        ├── Jogos/                   # ROMs / ISOs do console
+        ├── <Pasta do Emulador>/     # Executável e arquivos do emulador
+        ├── Screenshots/
+        │   └── <Nome_do_Jogo>/      # Prints e banners personalizados do jogo
+        └── Backups/
+            └── <Nome_do_Jogo_ou_Console>/  # Até 3 backups .zip (+ 1 cópia pre_restore)
+```
+
+### 4.3 Estrutura de `config.json` e `state.json`
+
+**`config.json`**: `appName`, `port` (padrão `47821`), `defaultFullscreen`, `libraryRoot` e `consoles[]`. Cada console guarda:
+
+| Campo | Conteúdo |
+| :--- | :--- |
+| `id`, `name`, `shortName` | Identificação do console |
+| `accent`, `gradient` | Cor de destaque e gradiente (2 cores) usados na interface |
+| `folder` | Pasta de jogos (relativa à raiz quando possível, ex.: `Arquivos/<Console>/Jogos`) |
+| `exe`, `emulatorName` | Executável do emulador vinculado e seu nome exibido (vazio = console pendente) |
+| `args`, `fullscreenArgs` | Argumentos de execução normal e em tela cheia, com o marcador `{rom}` |
+| `extensions` | Extensões de ROM aceitas |
+| `libretroSystems`, `switchTitleIdLookup` | Dicas para o motor de capas |
+
+**`state.json`**: `recent` (até 40 jogos), `playtime`, `sessions` (até 1000), `banners`, `gameMeta` (título personalizado, nota, anotações, zeramento etc.), `lists`, `homeLayout`, `sidebarLayout`, `settings`, `coverMisses` e `coverEngineVersion`.
+
+Preferências em `settings` (com valores padrão):
+
+| Chave | Padrão | Descrição |
+| :--- | :--- | :--- |
+| `fullscreen` | `defaultFullscreen` do config (`true`) | Iniciar jogos em tela cheia |
+| `autoFetchCovers` | `true` | Buscar capas automaticamente |
+| `autoBackupSaves` | `true` | Backup automático de saves ao fechar o jogo |
+| `theme` | `graphite` | `graphite`, `oled`, `steam` ou `retro` |
+| `cardSize` | `md` | Tamanho dos cards: `sm` (P), `md` (M) ou `lg` (G) |
+| `uiSound` | `switch` | Perfil de som: `switch`, `ps5` ou `off` |
+| `uiSoundVolume` | `0.45` | Volume dos sons (ajustável de 5% a 100%) |
+| `cover3dEffect` | `true` | Efeito 3D e brilho holográfico nas capas |
+| `bootIntro` | `true` | Exibir a intro de abertura |
+
+---
+
+## 5. Funcionalidades Implementadas
+
+### 5.1 Intro de Abertura (Boot Intro)
+- Sequência cinematográfica de ~2,5s + fade-out de 0,56s ao abrir o aplicativo, usando o mesmo desenho do ícone:
+  1. Sobre fundo radial escuro, o prisma em obsidiana desce enquanto seu reflexo sobe, e os dois se encontram no "piso espelhado" (com um brilho especular passando pelo topo).
+  2. A face chanfrada da aresta da frente acende de cima para baixo (~0,95s, junto com o acorde harmônico grave sintetizado via Web Audio API), com a luz vazando suavemente para o topo e as laterais; a luz continua pelo reflexo e acende um brilho no ponto onde toca o chão, enquanto o halo de fundo se expande.
+  3. O wordmark **MONOLITH** e uma linha luminosa se revelam.
+- **Performance garantida**: animações restritas a `transform` e `opacity` na GPU (`will-change`, `contain: strict` e `requestAnimationFrame` duplo no início do fade-out).
+- **Controle total**: clique ou qualquer tecla pula imediatamente; preferência `bootIntro` em *Aparência* com cache imediato em `localStorage` (se desligada, não pisca nem por 1 frame) e botão **Pré-visualizar intro**.
+
+### 5.2 Biblioteca (Estilo Cliente Desktop)
+- **Barra Lateral Esquerda fixa**:
+  - Atalhos rápidos para **Início**, **Minhas Listas** e **Hall da Fama**, em lista vertical; o item atual (atalho ou jogo aberto) é marcado pela **aresta de luz** (traço vertical branco com brilho).
+  - Busca instantânea com atalho de teclado `/`.
+  - Alternância de agrupamento entre **Consoles** e **Listas**.
+  - **Drag-and-drop completo**: arraste para reordenar grupos (consoles ou listas) e jogos dentro de cada grupo, persistido via `/api/sidebar-layout`.
+  - Indicador pulsante em tempo real para jogos atualmente em execução.
+- **Destaque "Continuar jogando"** no topo do Início: o jogo jogado por último, com a capa desfocada de fundo, pôster com reflexo no piso, console, emulador, última sessão e tempo total, botão **JOGAR** direto e **Ver página do jogo** (vira "Jogando agora" enquanto o jogo está aberto; não aparece se nada foi jogado ainda).
+- **Prateleiras Personalizáveis no Início**:
+  - **Jogados recentemente** (até 8 últimos títulos com tempo relativo).
+  - **Prateleiras de Listas Personalizadas** (Favoritos, Jogando Agora, Finalizados e qualquer lista criada pelo usuário).
+  - **Todos os Jogos** com filtros por console e ordenação (`A–Z`, `Mais Recentes`, `Tempo de Jogo`, `Melhor Avaliados`, `Console`).
+  - Cada prateleira pode ser reordenada via arrastar, recolhida/expandida e ter sua cor de destaque personalizada (`/api/home-layout`); a cor aparece só no traço ao lado do título (padrão: branco), e os controles de arrastar/cor surgem ao passar o mouse.
+  - Filtros por console em chips arredondados monocromáticos (o ativo fica branco).
+- **Cards de Colecionador**:
+  - Só capa, título e uma linha de meta: ponto na cor do console + sigla + tempo relativo (prateleira de recentes) ou tempo jogado. O tamanho do arquivo fica na gaveta **Editar** da página do jogo.
+  - Sobre a capa: nota em estrelas, selo dourado do Hall da Fama (incluindo contador de replays `2x`, `3x`...), indicadores de listas e status `JOGANDO`.
+  - **Hover**: o card sobe e a borda esquerda da capa acende como a aresta de luz do ícone.
+  - **Efeito 3D & Brilho Holográfico**: inclinação em perspectiva acompanhando o cursor + reflexo especular suave (ativável/desativável em *Aparência* via `cover3dEffect`).
+
+### 5.3 Página Dedicada do Jogo
+A página separa o que é para **ler e jogar** (sempre visível) do que é **gestão** (gaveta **Editar**).
+- **Cabeçalho Cinematográfico**: banner de fundo personalizável (ou capa desfocada dinâmica), pôster com efeito 3D e reflexo no piso, etiquetas de console (com ponto na cor do console), ano de lançamento, gêneros e listas vinculadas, aviso laranja quando falta BIOS/chaves ao emulador do console, e o título grande.
+- **Ações (dentro do cabeçalho)**:
+  - Botão **JOGAR** (ou **Integrar emulador** se o console ainda estiver pendente), com checkbox sincronizado **Tela cheia** (padrão ligado) tanto na barra superior quanto na página do jogo.
+  - **Listas**, **Marcar zerado / Hall da Fama**, avaliação de **1 a 5 estrelas** e, à direita, **Editar** (abre a gaveta).
+  - Linha de telemetria: tempo jogado (atualizado ao vivo), última sessão e emulador vinculado.
+- **Corpo de leitura** (seções sem caixas):
+  - **Sobre o jogo**: sinopse, ano, gêneros e link da Wikipédia buscados automaticamente (veja 5.6.1), com **Atualizar**; sinopses longas aparecem recolhidas e expandem com um clique.
+  - **Minhas anotações**: bloco de notas com salvamento automático (senhas, dicas, onde parou).
+  - **Prints**: colagem direta com `Ctrl + V`, seleção de imagens do PC, importação automática das pastas de prints do emulador, visualização em Lightbox em tela cheia e definição de qualquer print como banner de fundo.
+- **Gaveta "Editar"** (painel lateral à direita, fecha no **X**, clicando fora, com `Esc` ou `B` no controle; continua aberta se a própria página se redesenhar, por exemplo ao trocar a capa):
+  - **Capa**: buscar opções (várias fontes), escolher do PC, salvar por URL e remover capa.
+  - **Informações**: ano, gêneros (separados por vírgula) e sinopse editáveis à mão (**Salvar informações** marca o jogo como `metaManual` e a busca automática não o sobrescreve mais); campo **Veio o artigo errado? Indique o certo** aceita link ou título de um artigo da Wikipédia e preenche tudo a partir dele. **Atualizar** em *Sobre o jogo* volta para a busca automática.
+  - **Arquivo e emulador**: arquivo, formato, tamanho, console e emulador, com **Abrir pasta**, **Abrir emulador**, **Trocar emulador** e **Renomear** (edita o título exibido, `customTitle`, direto no cabeçalho).
+  - **Saves**: detecção automática de saves individuais (`.sav`, `.srm`, `.dsv`, Title ID de Switch, etc.) ou pastas de saves do emulador (Memory Cards de PS1/PS2, Dolphin, PPSSPP, etc.), toggle de **Auto-backup ao fechar**, backup manual em 1 clique, restauração com cópia de segurança automática (`pre_restore`), histórico limitado a **no máximo 3 backups** por jogo/console (e 1 `pre_restore`), e atalhos para abrir/redefinir pastas.
+
+### 5.4 Estatísticas, Diário estilo *Nintendo 3DS Activity Log* e Hall da Fama
+- **Painel de KPIs**: tempo total jogado, zerados (taxa de conclusão da biblioteca), sessões registradas (com média por sessão) e maior maratona registrada. Cada KPI tem um traço curto da aresta de luz à esquerda.
+- **Diário de atividade (14 ou 30 dias)**: gráfico de barras diário com horas por dia e tooltip detalhado de sessões. Barras brancas em fade; a de hoje acende com brilho.
+- **Ritmo por dia da semana**: distribuição de horas de domingo a sábado; o dia de pico acende em branco.
+- **Jogos Mais Jogados & Tempo por Console**: ranking dos top 8 títulos e barras proporcionais por plataforma.
+- **Histórico Cronológico de Sessões**: registra automaticamente `gameId`, `consoleId`, `startedAt`, `endedAt` e `durationSec` (até 1000 sessões) a cada execução.
+- **Sortear jogo**: escolhe aleatoriamente um título (priorizando jogos ainda não zerados) e abre sua página.
+- **Hall da Fama**:
+  - Vitrine dedicada de clássicos zerados (acessível pela sidebar e pelas Estatísticas) com capas em 3D, selo dourado de conclusão, contador de replays, data, horas acumuladas, estrelas e veredito pessoal.
+  - Modal próprio para registrar/editar data de conclusão, quantidade de vezes zerado (`1x` a `99x`) e frase final.
+
+### 5.5 Aba Emuladores e Aba Gerenciar
+- **Emuladores**: visão de todos os consoles instalados com extensões suportadas, status do executável, abertura direta de cada emulador, pastas rápidas e botão **Backup geral de saves** (faz backup de todos os consoles de uma vez dentro de `Arquivos/<Console>/Backups/`).
+- **Checagem de BIOS** (`bios_check.py`, campo `bios` de cada console na biblioteca): para emuladores que não rodam jogos sem arquivos extras, o card mostra o estado (ponto branco = ok, laranja = falta) e o botão da pasta certa:
+  - **PS1 (DuckStation)**: lê `settings.ini` (`[BIOS] SearchDirectory`) na pasta portátil ou em `%LOCALAPPDATA%\DuckStation`; aceita arquivos de 512 KB, 1 MB ou 4 MB.
+  - **PS2 (PCSX2)**: lê `inis/PCSX2.ini` (`[Folders] Bios` e `[Filenames] BIOS`) na pasta portátil ou em `Documentos\PCSX2`; avisa também quando há BIOS na pasta, mas nenhuma selecionada.
+  - **Switch (yuzu, Eden/Eglantine, suyu, sudachi, citron, torzu)**: `prod.keys` em `user/keys` (pasta `user` ao lado do `.exe` ou `%APPDATA%\<emulador>`) e firmware (`.nca`) em `nand/system/Contents/registered`, respeitando `nand_directory` do `qt-config.ini`. **Ryujinx**: `system/prod.keys` e `bis/system/Contents/registered`.
+  - **PS3 (RPCS3)**: `dev_flash/vsh/module/vsh.self`.
+  - Quando o arquivo existe em outro lugar (ao lado do emulador, na pasta do console ou em outro emulador de Switch já configurado), aparece **Copiar ... para a pasta certa** / **Copiar chaves e firmware do <emulador>**. O servidor refaz a checagem antes de copiar (a página só informa o console), só copia e nunca sobrescreve nem move nada.
+- **Gerenciar Biblioteca**:
+  - Alteração da pasta raiz (`libraryRoot`) e seletor de modo de transferência (**Mover** ou **Copiar**).
+  - Adição rápida de jogos (arquivos soltos, arquivos compactados `.zip`/`.7z`/`.rar` com extração inteligente e limpeza de subpastas redundantes, ou pastas completas como `.cue` + `.bin` de PS1).
+  - Detecção automática de console por extensão, playlist `.m3u` e Title ID de Switch.
+  - **Integração de Emuladores**: seleciona `.zip`/`.7z` do emulador (extrai automaticamente e lista os `.exe` candidatos) ou escolhe `.exe` já extraído, com presets automáticos de argumentos de janela e tela cheia (`{rom}`, `-f`, `--fullscreen`, `-batch`, etc.).
+  - Criação de novos consoles a partir de **14 presets prontos** (NDS, 3DS, GBC, GB, Wii U, Mega Drive, Master System, Dreamcast, Saturn, PS3, PS Vita, Xbox 360, Atari 2600, Arcade/MAME) ou consoles totalmente personalizados.
+
+### 5.6 Motor de Capas (`covers.py`)
+Busca em cascata com cache local, travas por jogo (`COVER_FETCH_LOCKS`) para evitar requisições duplicadas e controle de falhas (`coverMisses`):
+1. **Tinfoil Media** (para Nintendo Switch via Title ID).
+2. **GameTDB** (HQ / padrão / 3D para Wii, GameCube, DS, 3DS, Wii U, Switch, PS1/PS2/PS3/PSP).
+3. **Libretro Thumbnails** (GitHub + CDN oficial com normalização inteligente de nomes e variações de região).
+4. **Wikipedia REST/Query API**.
+
+#### 5.6.1 Sinopse, ano e gêneros
+- **Escolha do artigo** (`find_game_entity`): busca na Wikipédia em inglês (`"<título> video game"`, depois só o título) e em português, e confere cada resultado na **Wikidata**: só vale item que seja jogo (`P31` = jogo eletrônico, coletânea, remake ou expansão, ou que tenha plataforma `P400`); séries, consoles e homônimos são descartados. Entre os jogos, vence o título mais parecido (rótulos, apelidos e nomes dos artigos, com `" - "` virando `": "` e sem tags como `(USA)`), com bônus se a plataforma bater com o console. Abaixo de 0,62 de semelhança, nada é salvo: melhor sem sinopse do que com a errada.
+- **Dados**: sinopse do artigo em português (ou inglês, se não houver), **ano** = data de lançamento mais antiga (`P577`), **gêneros** = `P136` traduzidos para rótulos curtos (Plataforma, Ação e aventura, RPG, Corrida...; no máximo 3), com o texto do artigo como reserva.
+- **Limite da Wikimedia**: clientes anônimos têm cerca de 10 requisições por minuto somando todos os sites; `_wm_json` usa um balde de 8 fichas que repõe 9 por minuto, respeita `Retry-After` em 429/503 e lança `LookupUnavailable` em falha de rede, para que um problema de conexão nunca apague dados já salvos.
+- **Atualização**: dados salvos com a busca antiga (`metaVersion` menor que `META_VERSION`) ficam `metaStale` e são refeitos ao abrir a página do jogo; uma tarefa em segundo plano (`metadata_refresh_worker`, iniciada com o servidor) preenche aos poucos todos os jogos sem dados ou desatualizados, um por vez, e tenta de novo em 10 minutos se a Wikipédia estiver fora. Jogos editados à mão (`metaManual`) nunca são sobrescritos.
+
+### 5.7 Controle (Gamepad) e Áudio de Navegação
+- **Web Gamepad API (`gamepad.js`)**:
+  - Ativa o loop `requestAnimationFrame` apenas quando há controle conectado (0% CPU desconectado).
+  - Navegação espacial direcional (D-Pad e analógico esquerdo com repetição acelerada ao segurar).
+  - Mapeamento universal Xbox / PlayStation:
+    - `A / ×` abre o item focado; `B / ○` volta, fecha o modal ou fecha a gaveta **Editar** (com a gaveta aberta, o foco fica preso dentro dela).
+    - `X / □` inicia o jogo (na Página do Jogo); `Y / △` alterna a tela cheia da janela do Monolith.
+    - `LB / RB` trocam as abas principais (ou navegam entre prints quando o Lightbox está aberto).
+    - `Select / View` volta ao Início da Biblioteca; `Start / Menu` leva o foco ao botão **JOGAR**.
+  - HUD discreto no rodapé exibido somente com controle ativo; anel de foco branco (não verde, que é reservado ao JOGAR), ocultado automaticamente ao mexer o mouse.
+- **Áudio Sintetizado (`sounds.js`)**:
+  - 3 perfis: **Switch** (cliques táteis e pops), **PS5** (acordes vítreos suaves) e **Desligado**.
+  - Controle de volume (`5%` a `100%`) e botão de teste no modal de Aparência.
+
+---
+
+## 6. Decisões Visuais e Design System
+
+### 6.1 Identidade Monolith
+- **Símbolo**: prisma de base quadrada em perspectiva isométrica, em obsidiana com fade para o preto, centralizado num quadrado arredondado grafite. A aresta da frente é chanfrada numa face estreita que emite luz branca: a luz nasce no topo (vazando suavemente para a face superior e as laterais), desce em fade e continua no reflexo do prisma sobre um piso espelhado. Sóbrio e atemporal, sem texto nem cor.
+- **Fonte única**: a geometria do ícone fica em `tools/render_icons.py` (`build_svg`), que gera o `assets/monolith.svg` e todos os arquivos de ícone (PNG, ICO, favicons); o prisma da intro de abertura usa a mesma geometria. Tamanhos até 32 px usam uma face de luz mais larga para continuar visível.
+- **Aresta de luz como linguagem da interface**: a face de luz do ícone vira o indicador de "onde estou" em todo o app: sublinhado da aba principal ativa, traço vertical no atalho/jogo ativo da sidebar, borda esquerda da capa no hover dos cards (e das capas em Gerenciar), borda esquerda dos cards de emulador e das linhas de ranking/sessões no hover, traço dos KPIs das Estatísticas, barra do dia de hoje no diário, marcador do "Continuar jogando", borda da gaveta **Editar** e marcador dos avisos (toasts; vermelho em erros). No Hall da Fama a aresta fica dourada. Pôsteres em destaque (Início e página do jogo) têm reflexo no piso, como o prisma.
+- **Tipografia calma**: textos em caixa normal (sem maiúsculas forçadas) e pesos médios; títulos usam `Segoe UI Variable Display` (`--font-display`). O único texto todo em maiúsculas é o wordmark **MONOLITH**, espaçado.
+- **Interface monocromática** (vale para todas as telas e modais): superfícies translúcidas brancas (`--surface`, `--surface-2`) no lugar de caixas com borda; botões secundários sem borda; o estado "ligado" de toggles, checkboxes, seleções (tema, executável, preset, lista) e controles segmentados é branco. Botões de confirmar em modais usam o botão primário branco.
+- **Zero emojis na interface**: todos os indicadores, botões, títulos e ícones de listas utilizam um pacote próprio de **31 ícones vetoriais SVG** (`web/icons.js`) com traço uniforme (`stroke-width: 2`, cantos arredondados) que herdam `currentColor` e se adaptam a todos os temas, complementados por dois emblemas geométricos dedicados (`emblem-trophy.svg` em obsidiana/ouro metálico e `emblem-gamepad.svg` prismático).
+
+### 6.2 Paleta e Temas (`styles.css`)
+O usuário pode alternar em tempo real entre 4 temas visuais e 3 escalas de cards (`P`, `M`, `G`):
+
+| Tema | Chave | Característica Visual |
+| :--- | :--- | :--- |
+| **Grafite Neutro** *(padrão)* | `graphite` | Quase preto neutro (`#0c0c0e` / `#0e0e11`), zero tom azulado, foco total nas capas |
+| **OLED Preto Puro** | `oled` | Preto absoluto `#000000` com superfícies `#0b0b0d` e bordas sutis para máximo contraste |
+| **Azul Steam** | `steam` | Paleta clássica azul-petróleo (`#1b2838` / `#141c27`) com brilho superior azul-celeste |
+| **Retrô Arcade** | `retro` | Roxo profundo (`#15101f` / `#0e0a16`) com acentos sutis em magenta e violeta |
+
+### 6.3 Cor Semântica e Microinterações
+- **Ação Primária (Jogar)**: verde vibrante (`#22c55e → #16a34a`) reservado ao botão **JOGAR** e ao estado "jogando agora" (ponto pulsante, selo `JOGANDO`). É a única cor forte da interface além das capas; ações como abrir emulador, sortear jogo, backup e salvar usam botões neutros.
+- **Acento por Console**: cada console possui cor e gradiente próprios, mostrados só em pontos pequenos (grupos da sidebar, linha de meta dos cards, etiqueta de console, títulos dos cards de emulador e das linhas de Gerenciar), no traço do bloco do emulador em Gerenciar, nas barras finas de "Tempo por console" e no fundo de reserva quando falta capa.
+- **Avisos**: laranja (`#f59e0b`) para emulador pendente; vermelho para ações destrutivas (aparece no hover) e erros.
+- **Hall da Fama**: acento dourado metálico (`#fbbf24` / `#f59e0b`) reservado exclusivamente para conquistas de jogos zerados e avaliações em estrelas (troféus, selo "Zerado", estrelas, contadores e a aresta dourada dos cards do Hall da Fama).
+- **Barra Superior Enxuta**: utiliza o `_ [] X` nativo da janela maximizada do Windows (mantendo a barra de tarefas visível embaixo), deixando na barra do Monolith apenas o checkbox **Iniciar em Tela Cheia** (para os jogos), **Aparência** e **Atualizar**.
+
+---
+
+## 7. Referência Rápida da API Local (`server.py`)
+
+Todas as rotas respondem localmente em `http://127.0.0.1:<porta>` em formato JSON (exceto arquivos estáticos e mídia binária).
+
+Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 8) e responde `403` com `{"ok": false, "error": ...}` quando ela não vem da própria janela do Monolith. Toda rota `POST` exige o cabeçalho `Content-Type: application/json`.
+
+### 7.1 Rotas `GET`
+| Rota | Descrição |
+| :--- | :--- |
+| `/api/health` | Status do servidor e `codeMtime` para detecção de atualização |
+| `/api/library` | Snapshot completo da biblioteca (`?rescan=1` força nova varredura) |
+| `/api/cover/<gameId>` | Serve a capa local ou dispara busca automática em segundo plano |
+| `/api/screenshots/<gameId>/<fileName>` | Serve a screenshot diretamente da pasta `Arquivos/<Console>/Screenshots/<Jogo>/` |
+
+### 7.2 Rotas `POST`
+| Grupo | Rotas |
+| :--- | :--- |
+| **Ciclo de Vida** | `/api/ping`, `/api/shutdown` |
+| **Execução & Pastas** | `/api/launch/game`, `/api/launch/emulator`, `/api/open-folder` |
+| **Listas & Layouts** | `/api/lists/create`, `/api/lists/update`, `/api/lists/delete`, `/api/lists/toggle-game`, `/api/home-layout`, `/api/sidebar-layout` |
+| **Configurações** | `/api/settings`, `/api/settings/library-root` |
+| **Capas & Metadados** | `/api/cover/upload`, `/api/cover/reset`, `/api/cover/search`, `/api/covers/retry-missing`, `/api/game/meta` (também `synopsis`, `releaseYear`, `genres`), `/api/game/fetch-info` (`force`, `article`) |
+| **Gerenciamento** | `/api/install/pick`, `/api/install/execute`, `/api/install/quick-add`, `/api/console/create`, `/api/console/delete`, `/api/game/delete` |
+| **Emuladores** | `/api/emulator/pick`, `/api/emulator/extract-archive`, `/api/emulator/link`, `/api/emulator/open-folder`, `/api/emulator/bios-open`, `/api/emulator/bios-fix` |
+| **Screenshots** | `/api/screenshots/list`, `/api/screenshots/pick`, `/api/screenshots/upload`, `/api/screenshots/import-emu`, `/api/screenshots/delete`, `/api/screenshots/set-banner` |
+| **Backups de Saves** | `/api/saves/info`, `/api/saves/backup`, `/api/saves/restore`, `/api/saves/delete-backup`, `/api/saves/pick-folder`, `/api/saves/open-folder` |
+
+---
+
+## 8. Segurança Local e Portabilidade
+
+- **Escopo estrito de rede**: o servidor escuta exclusivamente em `127.0.0.1` (loopback local), inacessível pela rede externa.
+- **Bloqueio de requisições de outros sites**: como qualquer página aberta em qualquer navegador do PC consegue enviar requisições para `127.0.0.1`, o `server.py` recusa com `403` (via `_request_rejection`, aplicado a todo `GET` e `POST`) quando:
+  - o cabeçalho `Host` não é `127.0.0.1`, `localhost` ou `[::1]` na porta do app (bloqueia ataques de *DNS rebinding*);
+  - o cabeçalho `Origin` aponta para outro site, outra porta ou `null`;
+  - o navegador marca a requisição como vinda de outro site (`Sec-Fetch-Site` diferente de `same-origin` / `none`);
+  - em rotas `POST`, o `Content-Type` não é `application/json` (o que força uma verificação CORS prévia que o servidor nunca aprova).
+
+  Isso impede que um site malicioso vincule um executável arbitrário como emulador, inicie processos, apague jogos ou desligue o servidor. Clientes locais sem navegador (como o `launch.pyw`) continuam funcionando, pois não enviam `Origin`.
+- **Proteção contra Path Traversal**: todas as rotas que leem ou apagam screenshots, backups ou extraem arquivos `.zip` validam o caminho resolvido (`Path.relative_to`) dentro dos diretórios autorizados.
+- **Sem vazamento de dados pessoais**: configurações, histórico de sessões, capas em cache e perfil do navegador vivem exclusivamente em `Launcher/data/` (ignorado pelo `.gitignore`), enquanto ROMs, emuladores, screenshots e backups ficam isolados dentro da pasta configurada pelo usuário (`Arquivos/`).
+- **Resiliência multi-disco**: ROMs armazenadas em unidades diferentes da pasta do launcher recebem fallback seguro de identificação sem erro de caminho relativo.
+
+---
+
+## 9. Guia Rápido de Manutenção e Testes
+
+### Onde mexer em cada parte do app
+| Objetivo | Arquivos principais |
+| :--- | :--- |
+| Nova configuração global (`settings`) | `storage.py` (`default_state`), `server.py` (`handle_settings`), `web/index.html`, `web/js/modals.js`, `web/js/api.js` |
+| Novo campo de metadado por jogo | `scanner.py` (`build_library`), `server.py` (`handle_game_meta_update`), `web/js/game-page.js` |
+| Nova tela ou aba principal | `web/index.html`, `web/js/<nova-tela>.js`, `web/js/main.js`, `web/css/` |
+| Novo preset de console | `presets.py` (`CONSOLE_PRESETS` e `UNIQUE_EXT_TO_CONSOLE`) |
+| Novo provedor de capas ou sinopse | `covers.py` |
+| Escolha do artigo da Wikipédia, gêneros e ano | `covers.py` (`find_game_entity`, `WD_GAME_TYPES`, `CONSOLE_PLATFORM_LABELS`, `WD_GENRE_KEYWORDS`); ao mudar a regra, subir `META_VERSION` para refazer os dados antigos |
+| Checagem de BIOS de um novo emulador | `bios_check.py` (`check_console` e uma função `check_<emulador>`), `web/js/emulators-manage.js` (`renderBiosStatus`) |
+| Regra de detecção de saves ou prints | `saves_media.py` |
+| Novo ícone vetorial da interface | `web/icons.js` (`ICONS`) |
+| Ícone do aplicativo | Editar `build_svg` / `FACET_HALF_WIDTH` em `tools/render_icons.py` e rodar `python Launcher/tools/render_icons.py` (use `--preview` para conferir antes); se a geometria mudar, ajustar também o SVG da intro em `web/index.html` (`#boot-intro`) |
+| Animação da intro de abertura | `web/index.html` (`#boot-intro`), `web/css/06-stats-hof-boot.css` (seção *MONOLITH BOOT INTRO*) e `web/boot.js` (duração e atraso do acorde) |
+| Nova rota da API | `server.py` (`do_GET` ou o dicionário `routes` em `do_POST`) e `web/js/api.js` (`apiGet` / `apiPost`) |
+| Regras de acesso à API (origem, host, Content-Type) | `server.py` (`_request_rejection`, `_allowed_hosts`) |
+| Tokens visuais (cores, superfícies, aresta de luz, fonte de títulos) | `web/css/01-base-shell.css` (`:root`: `--surface`, `--surface-2`, `--hair`, `--seam`, `--seam-h`, `--font-display`; temas em `:root[data-theme=...]`) |
+| Destaque "Continuar jogando" do Início | `web/js/home.js` (`renderContinueHero`) e `web/css/03-library-lists.css` (seção *HOME: "CONTINUAR JOGANDO" HERO*) |
+| Gaveta "Editar" da página do jogo | `web/js/game-page.js` (`setGameDrawerOpen` / `closeGameDrawer`, IDs `gp-drawer*`), `web/css/02-game-page.css`, `web/js/main.js` (`Esc`) e `web/gamepad.js` (botão `B` e foco) |
+
+### Como validar alterações (Suíte Automatizada)
+A partir da raiz do projeto, execute:
+
+```powershell
+python -m unittest discover -s Launcher/tests -v
+```
+
+A suíte (23 testes) executa em ~2 segundos em diretórios temporários isolados (sem tocar seus dados reais) e valida:
+- Gravação de sessões, tempo de jogo, Hall da Fama e preferências (`bootIntro`, `cover3dEffect`).
+- Persistência de listas com chaves de ícones vetoriais.
+- Upload/banner/exclusão de screenshots por console (`Arquivos/<Console>/Screenshots/<Jogo>/`).
+- Backups por console com limite automático de **3 arquivos**, restauração e exclusão.
+- Rota de encerramento do servidor (`/api/shutdown`).
+- Bloqueio de requisições de outros sites: `Origin` externo ou `null`, porta errada, `Host` falso, `Sec-Fetch-Site: cross-site` e `Content-Type` diferente de JSON recebem `403` sem alterar `config.json` nem desligar o servidor; requisições da própria janela continuam aceitas.
+- Escolha do artigo da Wikipédia sem rede (títulos de ROM, séries descartadas, ano mais antigo, gêneros, falha de conexão não apaga dados) e checagem de BIOS do DuckStation, PCSX2 e da família yuzu em pastas temporárias, incluindo a cópia.
+- MIME types corretos para `.svg` e `.js`, integridade de HTML/SVG/CSS, validação cruzada de `import`/`export` dos ES Modules em `web/js/`, ausência total de emojis pictóricos e ausência de caminhos pessoais fixos.
+

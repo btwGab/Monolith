@@ -64,6 +64,17 @@ def main():
             ],
         )
         paths = list(res) if res else []
+    elif mode == "json":
+        res = filedialog.askopenfilename(
+            parent=root,
+            title=title,
+            filetypes=[
+                ("Credenciais JSON (Google Cloud)", "*.json"),
+                ("Todos os arquivos", "*.*"),
+            ],
+        )
+        if res:
+            paths = [res]
 
     root.destroy()
     print(json.dumps({"paths": paths}, ensure_ascii=False))

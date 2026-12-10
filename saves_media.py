@@ -17,10 +17,10 @@ SAVE_FILE_EXTS = {
 }
 
 
-def safe_name(text: str) -> str:
+def safe_name(text: str, max_len: int = 64) -> str:
     s = re.sub(r'[<>:"/\\|?*]+', "_", str(text or "")).strip(" ._")
     s = re.sub(r"\s+", "_", s)
-    return s[:64] or "item"
+    return s[:max_len] or "item"
 
 
 def format_size(num_bytes: int) -> str:
@@ -195,14 +195,44 @@ def detect_game_save_targets(game: dict, console_cfg: dict, exe_path: Path | Non
 
 
 # ==================== BACKUP & RESTORE ====================
+def _compute_rel_path(file_path: Path, target: Path, base_dir: Path | None) -> str:
+    if base_dir:
+        try:
+            return file_path.resolve().relative_to(base_dir.resolve()).as_posix()
+        except ValueError:
+            pass
+    if target.is_dir():
+        try:
+            return file_path.resolve().relative_to(target.resolve()).as_posix()
+        except ValueError:
+            pass
+    return file_path.name
+
+
+def read_backup_meta(zip_path: Path) -> dict:
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            names = zf.namelist()
+            meta_key = BACKUP_META_NAME if BACKUP_META_NAME in names else (LEGACY_BACKUP_META_NAME if LEGACY_BACKUP_META_NAME in names else None)
+            if meta_key:
+                return json.loads(zf.read(meta_key).decode("utf-8"))
+    except Exception:
+        pass
+    return {}
+
+
 def create_save_backup(
     *,
     bucket_id: str,
     label: str,
     targets: list[Path],
     backups_root: Path,
-    keep_last: int = 5,
+    keep_last: int = 3,
     trigger: str = "manual",
+    base_dir: Path | None = None,
+    console_id: str = "",
+    game_title: str = "",
+    scope: str = "game",
 ) -> dict:
     """Zip all target save files/dirs into backups_root/<bucket_id>/<label>_<timestamp>.zip."""
     if not targets:
@@ -227,7 +257,11 @@ def create_save_backup(
             if target.is_file():
                 arc = f"t{idx}/{target.name}"
                 zf.write(target, arc)
-                restore_map.append({"arc": arc, "originalPath": str(target)})
+                restore_map.append({
+                    "arc": arc,
+                    "originalPath": str(target),
+                    "relPath": _compute_rel_path(target, target, base_dir),
+                })
                 file_count += 1
             elif target.is_dir():
                 for f in target.rglob("*"):
@@ -236,14 +270,19 @@ def create_save_backup(
                     rel = f.relative_to(target)
                     arc = f"t{idx}/{rel.as_posix()}"
                     zf.write(f, arc)
-                    restore_map.append({"arc": arc, "originalPath": str(f.resolve())})
+                    restore_map.append({
+                        "arc": arc,
+                        "originalPath": str(f.resolve()),
+                        "relPath": _compute_rel_path(f, target, base_dir),
+                    })
                     file_count += 1
 
-        if file_count == 0:
-            pass
         meta = {
-            "version": 1,
+            "version": 2,
             "bucketId": bucket_id,
+            "consoleId": console_id,
+            "gameTitle": game_title,
+            "scope": scope,
             "label": label,
             "trigger": trigger,
             "createdAt": int(time.time()),
@@ -256,7 +295,7 @@ def create_save_backup(
         zip_path.unlink(missing_ok=True)
         raise FileNotFoundError("A pasta de saves está vazia — nenhum arquivo para fazer backup.")
 
-    # Auto-prune old backups (excluding pre_restore safety snapshots up to 3)
+    # Auto-prune old backups (keep at most keep_last regular backups, and at most 1 pre_restore snapshot)
     if keep_last > 0 and trigger != "pre_restore":
         regular = sorted(
             [p for p in bucket_dir.glob("*.zip") if not p.name.startswith("pre_restore_")],
@@ -264,6 +303,17 @@ def create_save_backup(
             reverse=True,
         )
         for old in regular[keep_last:]:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+    elif trigger == "pre_restore":
+        pre = sorted(
+            [p for p in bucket_dir.glob("pre_restore_*.zip")],
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        for old in pre[1:]:
             try:
                 old.unlink()
             except OSError:
@@ -276,7 +326,7 @@ def create_save_backup(
         "bucketId": bucket_id,
         "label": label,
         "trigger": trigger,
-        "createdAt": int(st.st_mtime),
+        "createdAt": int(meta["createdAt"]),
         "sizeBytes": st.st_size,
         "sizeFormatted": format_size(st.st_size),
         "fileCount": file_count,
@@ -290,15 +340,7 @@ def list_backups(bucket_id: str, backups_root: Path) -> list[dict]:
     out: list[dict] = []
     for zp in sorted(bucket_dir.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True):
         st = zp.stat()
-        meta = {}
-        try:
-            with zipfile.ZipFile(zp, "r") as zf:
-                names = zf.namelist()
-                meta_key = BACKUP_META_NAME if BACKUP_META_NAME in names else (LEGACY_BACKUP_META_NAME if LEGACY_BACKUP_META_NAME in names else None)
-                if meta_key:
-                    meta = json.loads(zf.read(meta_key).decode("utf-8"))
-        except Exception:
-            pass
+        meta = read_backup_meta(zp)
         out.append({
             "fileName": zp.name,
             "path": str(zp),
@@ -313,7 +355,40 @@ def list_backups(bucket_id: str, backups_root: Path) -> list[dict]:
     return out
 
 
-def restore_save_backup(zip_path: Path, backups_root: Path) -> dict:
+def _resolve_restore_dest(entry: dict, target_base_dir: Path | None) -> Path:
+    orig = Path(entry["originalPath"]) if entry.get("originalPath") else None
+    rel = (entry.get("relPath") or "").strip().lstrip("/\\")
+
+    # Prefer cross-PC relative path when target_base_dir is provided and either:
+    # - originalPath doesn't exist / is on another machine's directory tree
+    if target_base_dir and rel:
+        base_resolved = target_base_dir.resolve()
+        # Check if orig already lives inside target_base_dir (same PC)
+        orig_in_base = False
+        if orig:
+            try:
+                orig.resolve().relative_to(base_resolved)
+                orig_in_base = True
+            except Exception:
+                orig_in_base = False
+
+        if orig_in_base and orig is not None:
+            return orig
+
+        # Safely resolve relative path inside target_base_dir (prevent path traversal)
+        candidate = (base_resolved / Path(*[p for p in rel.replace("\\", "/").split("/") if p and p not in (".", "..")])).resolve()
+        try:
+            candidate.relative_to(base_resolved)
+            return candidate
+        except ValueError:
+            pass
+
+    if orig is not None:
+        return orig
+    raise ValueError("Entrada de backup sem destino válido.")
+
+
+def restore_save_backup(zip_path: Path, backups_root: Path, target_base_dir: Path | None = None) -> dict:
     if not zip_path.exists():
         raise FileNotFoundError("Arquivo de backup não encontrado.")
 
@@ -327,8 +402,14 @@ def restore_save_backup(zip_path: Path, backups_root: Path) -> dict:
         if not restore_map:
             raise ValueError("Backup sem arquivos mapeados para restaurar.")
 
+        # Resolve final destination paths (cross-PC aware!)
+        resolved_pairs: list[tuple[str, Path]] = []
+        for entry in restore_map:
+            dest = _resolve_restore_dest(entry, target_base_dir)
+            resolved_pairs.append((entry["arc"], dest))
+
         # 1. Create a pre-restore safety copy of any existing live files
-        live_existing = [Path(m["originalPath"]) for m in restore_map if Path(m["originalPath"]).exists()]
+        live_existing = [dest for _, dest in resolved_pairs if dest.exists()]
         safety_backup = None
         if live_existing:
             try:
@@ -337,17 +418,19 @@ def restore_save_backup(zip_path: Path, backups_root: Path) -> dict:
                     label=meta.get("label", "save"),
                     targets=live_existing,
                     backups_root=backups_root,
-                    keep_last=5,
+                    keep_last=3,
                     trigger="pre_restore",
+                    base_dir=target_base_dir,
+                    console_id=meta.get("consoleId", ""),
+                    game_title=meta.get("gameTitle", ""),
+                    scope=meta.get("scope", "game"),
                 )
             except Exception:
                 pass
 
-        # 2. Restore each file back to its exact original location
+        # 2. Restore each file to its resolved location
         restored = 0
-        for entry in restore_map:
-            arc = entry["arc"]
-            dest = Path(entry["originalPath"])
+        for arc, dest in resolved_pairs:
             dest.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(arc, "r") as src_f, open(dest, "wb") as dst_f:
                 shutil.copyfileobj(src_f, dst_f)
@@ -400,9 +483,8 @@ def detect_emulator_screenshot_dirs(console_cfg: dict, exe_path: Path | None) ->
     return _existing_dirs(candidates)
 
 
-def list_game_screenshots(game_id: str, screenshots_root: Path) -> list[dict]:
-    gdir = screenshots_root / game_id
-    if not gdir.exists():
+def list_game_screenshots_in_dir(game_id: str, gdir: Path) -> list[dict]:
+    if not gdir or not gdir.exists():
         return []
     out: list[dict] = []
     for p in sorted(gdir.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
@@ -415,3 +497,7 @@ def list_game_screenshots(game_id: str, screenshots_root: Path) -> list[dict]:
                 "sizeFormatted": format_size(st.st_size),
             })
     return out
+
+
+def list_game_screenshots(game_id: str, screenshots_root: Path) -> list[dict]:
+    return list_game_screenshots_in_dir(game_id, screenshots_root / game_id)

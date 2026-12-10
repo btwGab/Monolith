@@ -7,10 +7,16 @@
     "#gp-play-btn",
     ".gp-fs-check",
     "#gp-lists-btn",
-    ".gp-quick-actions .btn",
+    "#gp-hof-btn",
+    "#gp-edit-btn",
+    ".shots-toolbar .btn",
+    ".home-hero .btn",
+    ".gp-drawer.open .btn",
+    ".gp-drawer.open .pill-toggle",
     ".filter-pill",
     ".list-tab-card",
     ".emu-actions .btn",
+    ".emu-bios-actions .btn",
     ".mgr-add-main-btn",
     ".mgr-emu-btn",
     ".mgr-create-emu-banner",
@@ -57,6 +63,8 @@
     if (lightbox && !lightbox.classList.contains("hidden")) return lightbox;
     const modals = Array.from(document.querySelectorAll(".modal-backdrop:not(.hidden)"));
     if (modals.length > 0) return modals[modals.length - 1];
+    const drawer = document.querySelector(".gp-drawer.open");
+    if (drawer) return drawer;
     return document.getElementById("app-shell") || document.body;
   }
 
@@ -181,6 +189,13 @@
     if (openModals.length > 0) {
       openModals[openModals.length - 1].querySelector(".modal-close")?.click();
       clearFocusRing();
+      return;
+    }
+    // Close the game page's "Editar" drawer
+    if (document.querySelector(".gp-drawer.open")) {
+      window.__monolithCloseGameDrawer?.();
+      clearFocusRing();
+      setTimeout(ensureInitialFocus, 60);
       return;
     }
     // Go back from Game Page / Lists to Library Home

@@ -10,7 +10,9 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Proteção extra: nunca enviar ROMs, ISOs, emuladores, saves ou arquivos compactados
+# Proteção extra: nunca enviar ROMs, ISOs, emuladores, saves, segredos OAuth ou arquivos compactados
+client_secret*.json
+*gdrive_auth*.json
 *.rom
 *.iso
 *.rvz

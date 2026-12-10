@@ -1,6 +1,10 @@
 """Multi-provider game cover art fetcher (GameTDB, Tinfoil, Libretro GitHub/CDN, Wikipedia)."""
+import difflib
 import json
 import re
+import threading
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -401,135 +405,457 @@ def search_cover_options(game: dict, console: dict, max_results: int = 6) -> lis
 
 
 # ==================== GAME METADATA (SYNOPSIS / YEAR / GENRE) ====================
-GENRE_KEYWORDS = [
+# Wikipedia finds candidate articles; Wikidata confirms the article really is a
+# game (not the console, the series or a same-named film) and supplies the
+# release date and genres as structured data instead of guessing from prose.
+META_VERSION = 2
+
+# Wikidata "instance of" values accepted as a game article.
+WD_GAME_TYPES = {
+    "Q7889",      # video game
+    "Q16070115",  # video game compilation
+    "Q4393107",   # video game remake
+    "Q209163",    # expansion add-on
+    "Q21125433",  # free and open-source video game
+}
+WD_SERIES = "Q7058673"  # video game series (never what a ROM is)
+
+# Platform labels (Wikidata, English, lowercase) per console id: a small bonus
+# when the candidate was released on the console the ROM belongs to.
+CONSOLE_PLATFORM_LABELS = {
+    "switch1": {"nintendo switch"},
+    "switch2": {"nintendo switch 2", "nintendo switch"},
+    "wii_gc": {"wii", "nintendo gamecube"},
+    "ps2": {"playstation 2"},
+    "ps1": {"playstation", "playstation (console)"},
+    "psp": {"playstation portable"},
+    "n64": {"nintendo 64"},
+    "gba": {"game boy advance"},
+    "snes": {"super nintendo entertainment system", "super famicom"},
+    "nes": {"nintendo entertainment system", "family computer"},
+    "nds": {"nintendo ds"},
+    "3ds": {"nintendo 3ds"},
+    "gbc": {"game boy color"},
+    "gb": {"game boy"},
+    "wiiu": {"wii u"},
+    "megadrive": {"sega genesis", "mega drive"},
+    "dreamcast": {"dreamcast"},
+    "ps3": {"playstation 3"},
+}
+
+# English Wikidata genre label keyword -> label shown in the app (first match wins).
+WD_GENRE_KEYWORDS = [
     ("metroidvania", "Metroidvania"),
-    ("hack and slash", "Hack and Slash"),
     ("survival horror", "Terror"),
-    ("terror", "Terror"),
-    ("mundo aberto", "Mundo Aberto"),
-    ("open world", "Mundo Aberto"),
+    ("horror", "Terror"),
+    ("hack and slash", "Hack and slash"),
+    ("beat 'em up", "Beat 'em up"),
+    ("action role-playing", "RPG de ação"),
+    ("tactical role-playing", "RPG tático"),
+    ("role-playing", "RPG"),
+    ("action-adventure", "Ação e aventura"),
+    ("platform", "Plataforma"),
+    ("racing", "Corrida"),
+    ("fighting", "Luta"),
+    ("shoot 'em up", "Tiro"),
+    ("shooter", "Tiro"),
+    ("stealth", "Furtividade"),
+    ("open world", "Mundo aberto"),
+    ("sandbox", "Sandbox"),
+    ("puzzle", "Puzzle"),
+    ("party", "Party game"),
+    ("rhythm", "Ritmo"),
+    ("music", "Ritmo"),
+    ("football", "Esportes"),
+    ("soccer", "Esportes"),
+    ("sport", "Esportes"),
+    ("strategy", "Estratégia"),
+    ("simulation", "Simulação"),
+    ("adventure", "Aventura"),
+    ("action", "Ação"),
+]
+
+# Fallback when Wikidata has no usable genre: keywords in the article intro.
+TEXT_GENRE_KEYWORDS = [
+    ("metroidvania", "Metroidvania"),
+    ("survival horror", "Terror"),
+    ("mundo aberto", "Mundo aberto"),
+    ("open world", "Mundo aberto"),
     ("plataforma", "Plataforma"),
     ("platform", "Plataforma"),
-    ("ação-aventura", "Ação e Aventura"),
-    ("action-adventure", "Ação e Aventura"),
+    ("ação-aventura", "Ação e aventura"),
+    ("action-adventure", "Ação e aventura"),
     ("rpg", "RPG"),
     ("role-playing", "RPG"),
     ("corrida", "Corrida"),
     ("racing", "Corrida"),
-    ("esporte", "Esportes"),
-    ("sports", "Esportes"),
-    ("futebol", "Esportes"),
     ("luta", "Luta"),
     ("fighting", "Luta"),
     ("tiro", "Tiro"),
     ("shooter", "Tiro"),
-    ("estratégia", "Estratégia"),
-    ("strategy", "Estratégia"),
     ("quebra-cabeça", "Puzzle"),
     ("puzzle", "Puzzle"),
-    ("simulação", "Simulação"),
-    ("simulation", "Simulação"),
-    ("ação", "Ação"),
-    ("action", "Ação"),
-    ("aventura", "Aventura"),
-    ("adventure", "Aventura"),
+    ("futebol", "Esportes"),
+    ("esporte", "Esportes"),
+    ("sports", "Esportes"),
 ]
 
+# Wikimedia allows anonymous ("unidentified") API clients about 10 requests a
+# minute across all its sites. A token bucket keeps us under that: short bursts
+# (opening one game page) stay fast, long runs (the background fill) pace out.
+_WM_LOCK = threading.Lock()
+_WM_BUCKET = {"tokens": 8.0, "at": 0.0}
+_WM_CAPACITY = 8.0
+_WM_RATE = 9.0 / 60.0  # tokens per second
+_WD_LABEL_CACHE: dict[str, dict] = {}
+_INTRO_CACHE: dict[tuple[str, str], tuple[str, str]] = {}
 
-def _parse_metadata_from_wiki_extract(extract: str, categories: list[str], title: str) -> dict:
-    clean_text = re.sub(r"\s+", " ", (extract or "")).strip()
-    # Keep up to 3 crisp sentences (~520 chars max)
-    sentences = re.split(r"(?<=[.!?])\s+", clean_text)
-    synopsis = ""
-    for s in sentences[:4]:
-        if len(synopsis) + len(s) > 540 and synopsis:
-            break
-        synopsis = f"{synopsis} {s}".strip()
 
-    # Release year detection (prefer 1975-2029 in first 2 sentences or categories)
-    year = None
-    first_chunk = " ".join(sentences[:2])
-    m_year = re.search(r"\b(19[789]\d|20[012]\d)\b", first_chunk)
-    if m_year:
-        year = m_year.group(1)
-    else:
-        for cat in categories:
-            mc = re.search(r"\b(19[789]\d|20[012]\d)\b", cat)
-            if mc:
-                year = mc.group(1)
-                break
+def _wm_take_token() -> None:
+    with _WM_LOCK:
+        now = time.monotonic()
+        b = _WM_BUCKET
+        if b["at"]:
+            b["tokens"] = min(_WM_CAPACITY, b["tokens"] + (now - b["at"]) * _WM_RATE)
+        b["at"] = now
+        if b["tokens"] < 1.0:
+            wait = (1.0 - b["tokens"]) / _WM_RATE
+            time.sleep(wait)
+            b["tokens"] = 1.0
+            b["at"] = time.monotonic()
+        b["tokens"] -= 1.0
 
-    # Genre detection from first paragraph + categories
-    haystack = (first_chunk + " " + " ".join(categories)).lower()
-    genres: list[str] = []
-    for kw, label in GENRE_KEYWORDS:
-        if kw in haystack and label not in genres:
-            if label in ("Ação", "Aventura") and "Ação e Aventura" in genres:
+
+class LookupUnavailable(Exception):
+    """Wikipedia/Wikidata could not be reached (offline, rate-limited). Callers
+    must not treat this as "no article exists" and wipe existing data."""
+
+
+def _wm_json(url: str, timeout: float = 8.0) -> dict:
+    """GET a Wikimedia API URL politely: one request at a time, spaced out, and
+    retried with backoff on 429/503 (the APIs rate-limit bursts)."""
+    for attempt in range(4):
+        _wm_take_token()
+        req = urllib.request.Request(url, headers={"User-Agent": WIKI_USER_AGENT, "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read(4 * 1024 * 1024).decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 503) or attempt == 3:
+                raise LookupUnavailable(f"HTTP {e.code}") from e
+            try:
+                delay = float(e.headers.get("Retry-After") or 0)
+            except ValueError:
+                delay = 0
+            with _WM_LOCK:
+                _WM_BUCKET["tokens"] = 0.0
+            time.sleep(min(max(delay, 5.0 * (2 ** attempt)), 30.0))
+        except Exception as e:
+            raise LookupUnavailable(str(e)) from e
+    raise LookupUnavailable("sem resposta")
+
+
+def _wiki_api(lang: str, params: dict) -> dict:
+    q = {"action": "query", "format": "json", "formatversion": "2", **params}
+    return _wm_json(f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(q))
+
+
+def _wd_entities(ids: list[str], props: str, languages: str = "en|pt") -> dict:
+    out: dict = {}
+    ids = [i for i in dict.fromkeys(ids) if i]
+    for start in range(0, len(ids), 40):
+        chunk = ids[start:start + 40]
+        q = {
+            "action": "wbgetentities", "format": "json", "ids": "|".join(chunk),
+            "props": props, "languages": languages, "sitefilter": "enwiki|ptwiki",
+        }
+        data = _wm_json("https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode(q))
+        ents = (data or {}).get("entities", {})
+        for key, ent in ents.items():
+            if "missing" in ent:
                 continue
-            genres.append(label)
-        if len(genres) >= 3:
-            break
+            out[key] = ent
+            # A merged item is returned under its new id; keep the asked id reachable.
+            if ent.get("id") and ent["id"] != key:
+                out[ent["id"]] = ent
+    return out
 
+
+def _wd_labels(ids: list[str]) -> dict[str, dict]:
+    """English/Portuguese labels for genre/platform items, cached per process."""
+    missing = [i for i in dict.fromkeys(ids) if i and i not in _WD_LABEL_CACHE]
+    if missing:
+        ents = _wd_entities(missing, "labels")
+        for i in missing:
+            labels = ents.get(i, {}).get("labels", {})
+            _WD_LABEL_CACHE[i] = {lang: v.get("value", "") for lang, v in labels.items()}
+    return {i: _WD_LABEL_CACHE.get(i, {}) for i in ids}
+
+
+def _claim_ids(ent: dict, prop: str) -> list[str]:
+    out = []
+    for c in ent.get("claims", {}).get(prop, []):
+        v = c.get("mainsnak", {}).get("datavalue", {}).get("value")
+        if isinstance(v, dict) and v.get("id"):
+            out.append(v["id"])
+    return out
+
+
+def _earliest_year(ent: dict) -> str | None:
+    years = []
+    for c in ent.get("claims", {}).get("P577", []):
+        v = c.get("mainsnak", {}).get("datavalue", {}).get("value")
+        if not isinstance(v, dict) or int(v.get("precision") or 0) < 9:
+            continue
+        m = re.match(r"^\+?(\d{4})-", str(v.get("time") or ""))
+        if m and 1970 <= int(m.group(1)) <= 2100:
+            years.append(int(m.group(1)))
+    return str(min(years)) if years else None
+
+
+def _norm_title(s: str) -> str:
+    s = (s or "").lower()
+    s = re.sub(r"\((?:[^)]*(?:video game|jogo|game)[^)]*)\)", " ", s)  # disambiguators
+    s = s.replace("&", " and ").replace("+", " ")
+    s = re.sub(r"[\u2019'`´]", "", s)
+    s = re.sub(r"[^0-9a-zà-ÿ]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _title_score(game_title: str, names: list[str]) -> float:
+    target = _norm_title(game_title)
+    best = 0.0
+    for n in names:
+        cand = _norm_title(n)
+        if not cand:
+            continue
+        r = 1.0 if cand == target else difflib.SequenceMatcher(None, target, cand).ratio()
+        best = max(best, r)
+    return best
+
+
+def _clean_search_title(title: str) -> str:
+    t = re.sub(r"\s+-\s+", ": ", title or "")
+    t = re.sub(r"[\[(][^\])]*[\])]", " ", t)  # (USA), [!], (Rev 1)...
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _search_candidates(lang: str, query: str, limit: int = 8) -> list[tuple[str, str]]:
+    """(page title, wikidata id) of the top search hits, in search order. The
+    intros come along in the same request and are cached for _page_intro."""
+    data = _wiki_api(lang, {
+        "generator": "search", "gsrsearch": query, "gsrlimit": str(limit),
+        "prop": "pageprops|extracts|info", "ppprop": "wikibase_item",
+        "exintro": "1", "explaintext": "1", "exlimit": "max", "inprop": "url", "redirects": "1",
+    })
+    pages = (data or {}).get("query", {}).get("pages", [])
+    pages = sorted(pages, key=lambda p: p.get("index", 99))
+    out = []
+    for p in pages:
+        title = p.get("title", "")
+        if p.get("extract"):
+            _INTRO_CACHE[(lang, title)] = (p["extract"], p.get("fullurl", ""))
+        qid = p.get("pageprops", {}).get("wikibase_item")
+        if qid:
+            out.append((title, qid))
+    return out
+
+
+def _is_game_entity(ent: dict) -> bool:
+    types = set(_claim_ids(ent, "P31"))
+    if WD_SERIES in types:
+        return False
+    return bool(types & WD_GAME_TYPES) or bool(_claim_ids(ent, "P400"))
+
+
+def _entity_names(ent: dict) -> list[str]:
+    names = []
+    for lang in ("en", "pt"):
+        lbl = ent.get("labels", {}).get(lang, {}).get("value")
+        if lbl:
+            names.append(lbl)
+        names.extend(a.get("value", "") for a in ent.get("aliases", {}).get(lang, []))
+    for site in ("enwiki", "ptwiki"):
+        t = ent.get("sitelinks", {}).get(site, {}).get("title")
+        if t:
+            names.append(t)
+    return names
+
+
+def _map_genres(genre_ids: list[str]) -> list[str]:
+    labels = _wd_labels(genre_ids)
+    out: list[str] = []
+    for gid in genre_ids:
+        en = (labels.get(gid, {}).get("en") or "").lower()
+        for kw, label in WD_GENRE_KEYWORDS:
+            if kw in en:
+                if label not in out:
+                    out.append(label)
+                break
+    # "Ação e aventura" already says "Ação"/"Aventura"; "RPG de ação" already says "RPG".
+    if "Ação e aventura" in out:
+        out = [g for g in out if g not in ("Ação", "Aventura")]
+    if "RPG de ação" in out:
+        out = [g for g in out if g not in ("RPG", "Ação")]
+    return out[:3]
+
+
+def _text_genres(text: str) -> list[str]:
+    hay = (text or "").lower()
+    out: list[str] = []
+    for kw, label in TEXT_GENRE_KEYWORDS:
+        if re.search(r"\b" + re.escape(kw) + r"\b", hay) and label not in out:
+            out.append(label)
+        if len(out) >= 2:
+            break
+    return out
+
+
+def _trim_synopsis(extract: str, max_chars: int = 540) -> str:
+    clean = re.sub(r"\s+", " ", extract or "").strip()
+    sentences = re.split(r"(?<=[.!?])\s+", clean)
+    out = ""
+    for s in sentences[:5]:
+        if out and len(out) + len(s) > max_chars:
+            break
+        out = f"{out} {s}".strip()
+    return out
+
+
+def _page_intro(lang: str, title: str) -> tuple[str, str]:
+    """(plain-text intro, canonical URL) of one article."""
+    if (lang, title) in _INTRO_CACHE:
+        return _INTRO_CACHE[(lang, title)]
+    data = _wiki_api(lang, {
+        "titles": title, "prop": "extracts|info", "exintro": "1", "explaintext": "1",
+        "inprop": "url", "redirects": "1",
+    })
+    pages = (data or {}).get("query", {}).get("pages", [])
+    page = pages[0] if pages else {}
+    if page.get("missing"):
+        return "", ""
+    result = (page.get("extract", "") or "", page.get("fullurl", "") or "")
+    _INTRO_CACHE[(lang, title)] = result
+    return result
+
+
+def _metadata_from_entity(ent: dict, preferred_lang: str = "pt") -> dict | None:
+    sitelinks = ent.get("sitelinks", {})
+    order = ["pt", "en"] if preferred_lang == "pt" else ["en", "pt"]
+    synopsis, url, lang_used = "", "", ""
+    for lang in order:
+        t = sitelinks.get(f"{lang}wiki", {}).get("title")
+        if not t:
+            continue
+        intro, page_url = _page_intro(lang, t)
+        text = _trim_synopsis(intro)
+        if len(text) >= 60:
+            synopsis, url, lang_used = text, page_url, lang
+            break
+        if text and not synopsis:
+            synopsis, url, lang_used = text, page_url, lang
+    if not synopsis and not url:
+        return None
+
+    genres = _map_genres(_claim_ids(ent, "P136")) or _text_genres(synopsis)
+    year = _earliest_year(ent)
+    if not year:
+        m = re.search(r"\b(19[789]\d|20[0-3]\d)\b", synopsis)
+        year = m.group(1) if m else None
     return {
         "synopsis": synopsis,
         "releaseYear": year,
         "genres": genres,
+        "wikiUrl": url,
+        "wikiLang": lang_used,
+        "wikidataId": ent.get("id", ""),
     }
 
 
-def _query_wiki_lang(lang: str, title: str, hint: str) -> dict | None:
-    suffix = "jogo eletrônico" if lang == "pt" else "video game"
-    queries = [f"{title} {hint} {suffix}".strip(), f"{title} {suffix}"]
-    page_title = None
-    for q in queries:
-        q_enc = urllib.parse.quote(q)
-        url = (
-            f"https://{lang}.wikipedia.org/w/api.php?action=query&list=search"
-            f"&srsearch={q_enc}&srlimit=3&format=json"
-        )
-        data = fetch_json(url, timeout=5.0)
-        results = data.get("query", {}).get("search", []) if data else []
-        if results:
-            page_title = results[0].get("title")
-            break
-    if not page_title:
-        return None
-
-    pt_enc = urllib.parse.quote(page_title)
-    detail_url = (
-        f"https://{lang}.wikipedia.org/w/api.php?action=query&titles={pt_enc}"
-        f"&prop=extracts|categories|info&exintro=1&explaintext=1&inprop=url&cllimit=25&format=json"
-    )
-    detail = fetch_json(detail_url, timeout=5.0)
-    if not detail:
-        return None
-    pages = detail.get("query", {}).get("pages", {})
-    page = next(iter(pages.values()), None)
-    if not page or not page.get("extract"):
-        return None
-
-    cats = [c.get("title", "") for c in page.get("categories", [])]
-    parsed = _parse_metadata_from_wiki_extract(page.get("extract", ""), cats, page_title)
-    if not parsed["synopsis"]:
-        return None
-
-    parsed["wikiUrl"] = page.get("fullurl", "")
-    parsed["wikiLang"] = lang
-    return parsed
-
-
-def fetch_game_metadata(game: dict, console: dict) -> dict | None:
-    """Fetch synopsis, release year and genres (tries PT-BR Wikipedia first, then EN)."""
-    title = (game.get("autoTitle") or game.get("title") or "").strip()
+def find_game_entity(game: dict) -> dict | None:
+    """Best Wikidata game item for a library entry, or None when nothing
+    convincing is found (an empty synopsis beats a wrong one). Searches stop as
+    soon as a near-exact match shows up, to keep the request count low."""
+    raw_title = (game.get("customTitle") or game.get("autoTitle") or game.get("title") or "").strip()
+    title = _clean_search_title(raw_title)
     if not title:
         return None
-    hint = CONSOLE_SEARCH_HINTS.get(game.get("consoleId", ""), "")
+    wanted_platforms = CONSOLE_PLATFORM_LABELS.get(game.get("consoleId", ""), set())
 
-    # Prefer Portuguese Wikipedia first!
-    pt_res = _query_wiki_lang("pt", title, hint)
-    if pt_res and len(pt_res.get("synopsis", "")) >= 60:
-        return pt_res
+    seen: set[str] = set()
+    best, best_score = None, 0.0
+    rank = 0
+    for lang, query in (("en", f"{title} video game"), ("en", title), ("pt", f"{title} jogo eletrônico")):
+        hits = [qid for _, qid in _search_candidates(lang, query) if qid not in seen]
+        seen.update(hits)
+        if not hits:
+            continue
+        ents = _wd_entities(hits, "claims|labels|aliases|sitelinks")
+        games = [ents[q] for q in hits if q in ents and _is_game_entity(ents[q])]
+        platform_labels = (
+            _wd_labels([p for e in games for p in _claim_ids(e, "P400")]) if wanted_platforms and games else {}
+        )
+        for ent in games:
+            rank += 1
+            score = _title_score(title, _entity_names(ent))
+            if wanted_platforms:
+                plats = {(platform_labels.get(p, {}).get("en") or "").lower() for p in _claim_ids(ent, "P400")}
+                if plats & wanted_platforms:
+                    score += 0.12
+            score -= rank * 0.004  # search order breaks ties
+            if score > best_score:
+                best, best_score = ent, score
+        if best_score >= 0.95:
+            break
+    return best if best_score >= 0.62 else None
 
-    en_res = _query_wiki_lang("en", title, hint)
-    return en_res or pt_res
 
+def fetch_game_metadata(game: dict, console: dict | None = None) -> dict | None:
+    """Fetch synopsis (PT-BR first, then EN), release year and genres."""
+    ent = find_game_entity(game)
+    if not ent:
+        return None
+    return _metadata_from_entity(ent)
+
+
+def fetch_metadata_from_article(ref: str) -> dict | None:
+    """Metadata from an article the user picked: a Wikipedia URL or a page title
+    (looked up on PT then EN). The article's intro is used even when Wikidata
+    has nothing for it."""
+    ref = (ref or "").strip()
+    if not ref:
+        return None
+    lang_title: list[tuple[str, str]] = []
+    m = re.match(r"^https?://([a-z]{2,3})(?:\.m)?\.wikipedia\.org/wiki/([^?#]+)", ref, re.I)
+    if m:
+        lang_title.append((m.group(1).lower(), urllib.parse.unquote(m.group(2)).replace("_", " ")))
+    elif re.match(r"^https?://", ref, re.I):
+        return None
+    else:
+        lang_title = [("pt", ref), ("en", ref)]
+
+    for lang, title in lang_title:
+        data = _wiki_api(lang, {"titles": title, "prop": "pageprops", "ppprop": "wikibase_item", "redirects": "1"})
+        pages = (data or {}).get("query", {}).get("pages", [])
+        page = pages[0] if pages else {}
+        if not page or page.get("missing"):
+            continue
+        qid = page.get("pageprops", {}).get("wikibase_item")
+        ent = _wd_entities([qid], "claims|sitelinks").get(qid) if qid else None
+        if ent:
+            meta = _metadata_from_entity(ent, preferred_lang=lang)
+            if meta:
+                return meta
+        intro, url = _page_intro(lang, page.get("title", title))
+        synopsis = _trim_synopsis(intro)
+        if synopsis:
+            m_year = re.search(r"\b(19[789]\d|20[0-3]\d)\b", synopsis)
+            return {
+                "synopsis": synopsis,
+                "releaseYear": m_year.group(1) if m_year else None,
+                "genres": _text_genres(synopsis),
+                "wikiUrl": url,
+                "wikiLang": lang,
+                "wikidataId": qid or "",
+            }
+    return None

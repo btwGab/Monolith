@@ -96,6 +96,20 @@
     } catch (_) {}
   }
 
+  // Monolith boot chord: soft low swell + airy rising fifth/octave shimmer (respects "off")
+  function playBoot() {
+    const c = ensureCtx();
+    if (!c) return;
+    try {
+      tone(c, { type: "sine", freq: 110, endFreq: 110, dur: 1.55, gain: 0.16 });
+      tone(c, { type: "triangle", freq: 220, endFreq: 220, dur: 1.4, gain: 0.07, delay: 0.04 });
+      tone(c, { type: "sine", freq: 329.63, endFreq: 329.63, dur: 1.35, gain: 0.09, delay: 0.18 });
+      tone(c, { type: "sine", freq: 440, endFreq: 440, dur: 1.25, gain: 0.08, delay: 0.34 });
+      tone(c, { type: "sine", freq: 659.25, endFreq: 659.25, dur: 1.15, gain: 0.06, delay: 0.5 });
+      tone(c, { type: "sine", freq: 1318.5, endFreq: 1760, dur: 0.85, gain: 0.025, delay: 0.68 });
+    } catch (_) {}
+  }
+
   window.MonolithAudio = {
     configure(newProfile, newVol) {
       if (newProfile && ["off", "switch", "ps5"].includes(newProfile)) profile = newProfile;
@@ -104,5 +118,6 @@
       }
     },
     play,
+    playBoot,
   };
 })();

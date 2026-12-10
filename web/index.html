@@ -4,25 +4,103 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Monolith</title>
-  <link rel="icon" type="image/png" href="/icon.png?v=11" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=11" />
-  <link rel="stylesheet" href="/styles.css?v=12" />
+  <link rel="icon" type="image/png" href="/icon.png" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script>
+    try {
+      var bp = JSON.parse(localStorage.getItem("monolith.bootPrefs") || "{}");
+      document.documentElement.dataset.boot = bp && bp.intro === false ? "off" : "on";
+    } catch (e) {}
+  </script>
 </head>
 <body>
+  <!-- Monolith Boot Intro -->
+  <div id="boot-intro" class="boot-intro boot-run" role="presentation">
+    <div class="boot-stage">
+      <div class="boot-halo" aria-hidden="true"></div>
+      <svg class="boot-prism" viewBox="14 8 36 60" aria-hidden="true">
+        <!-- Same geometry as the app icon (tools/render_icons.py, facet half width 1.4) -->
+        <defs>
+          <linearGradient id="bootFaceLeft" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#3a3a40" />
+            <stop offset="100%" stop-color="#0b0b0d" />
+          </linearGradient>
+          <linearGradient id="bootFaceRight" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#1f1f23" />
+            <stop offset="100%" stop-color="#050506" />
+          </linearGradient>
+          <linearGradient id="bootFaceTop" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#8a8a94" />
+            <stop offset="100%" stop-color="#45454d" />
+          </linearGradient>
+          <radialGradient id="bootTopSpill" cx="32" cy="24.49" r="9" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.5" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="bootFacet" x1="0" y1="24.49" x2="0" y2="50.49" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="12%" stop-color="#f8fafc" />
+            <stop offset="60%" stop-color="#dfe5ec" stop-opacity="0.82" />
+            <stop offset="100%" stop-color="#dfe5ec" stop-opacity="0.45" />
+          </linearGradient>
+          <linearGradient id="bootSpillLeft" x1="28" y1="0" x2="30.6" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.16" />
+          </linearGradient>
+          <linearGradient id="bootSpillRight" x1="36" y1="0" x2="33.4" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.09" />
+          </linearGradient>
+          <linearGradient id="bootFacetReflect" x1="0" y1="50.49" x2="0" y2="65" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#dfe5ec" stop-opacity="0.4" />
+            <stop offset="100%" stop-color="#dfe5ec" stop-opacity="0" />
+          </linearGradient>
+          <linearGradient id="bootFaceReflect" x1="0" y1="45" x2="0" y2="66" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#4a4a52" stop-opacity="0.5" />
+            <stop offset="100%" stop-color="#4a4a52" stop-opacity="0" />
+          </linearGradient>
+          <radialGradient id="bootFlash" cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.75" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <g class="boot-reflection">
+          <polygon points="21,44.95 30.6,50.49 30.6,76.49 21,70.95" fill="url(#bootFaceReflect)" />
+          <polygon points="43,44.95 33.4,50.49 33.4,76.49 43,70.95" fill="url(#bootFaceReflect)" opacity="0.55" />
+        </g>
+        <g class="boot-body">
+          <polygon points="21,18.95 30.6,24.49 30.6,50.49 21,44.95" fill="url(#bootFaceLeft)" />
+          <polygon points="43,18.95 33.4,24.49 33.4,50.49 43,44.95" fill="url(#bootFaceRight)" />
+          <polygon points="32,12.6 43,18.95 33.4,24.49 30.6,24.49 21,18.95" fill="url(#bootFaceTop)" />
+          <polygon class="boot-top-glint" points="32,12.6 43,18.95 33.4,24.49 30.6,24.49 21,18.95" fill="#ffffff" />
+        </g>
+        <polygon class="boot-spill boot-spill-top" points="32,12.6 43,18.95 33.4,24.49 30.6,24.49 21,18.95" fill="url(#bootTopSpill)" />
+        <polygon class="boot-spill" points="28,22.99 30.6,24.49 30.6,50.49 28,48.99" fill="url(#bootSpillLeft)" />
+        <polygon class="boot-spill" points="36,22.99 33.4,24.49 33.4,50.49 36,48.99" fill="url(#bootSpillRight)" />
+        <rect class="boot-seam" x="30.6" y="24.49" width="2.8" height="26" fill="url(#bootFacet)" />
+        <rect class="boot-seam-reflect" x="30.6" y="50.49" width="2.8" height="15" fill="url(#bootFacetReflect)" />
+        <ellipse class="boot-flash" cx="32" cy="50.49" rx="9" ry="1.6" fill="url(#bootFlash)" />
+      </svg>
+      <div class="boot-wordmark">MONOLITH</div>
+      <div class="boot-line" aria-hidden="true"></div>
+    </div>
+  </div>
   <!-- Desktop Client Top Bar -->
   <header id="topbar" class="topbar">
     <div class="topbar-left">
       <button id="brand-btn" class="brand" title="Página Inicial da Biblioteca">
         <span class="brand-icon" aria-hidden="true">
-          <img src="/icon.png?v=11" alt="" class="brand-icon-img" />
+          <img src="/favicon.svg" alt="" class="brand-icon-img" />
         </span>
         <span class="brand-text">MONOLITH</span>
       </button>
 
       <nav class="main-nav" aria-label="Navegação principal">
-        <button class="main-tab active" data-tab="library">BIBLIOTECA</button>
-        <button class="main-tab" data-tab="emulators">EMULADORES</button>
-        <button class="main-tab" data-tab="manage">GERENCIAR</button>
+        <button class="main-tab active" data-tab="library">Biblioteca</button>
+        <button class="main-tab" data-tab="emulators">Emuladores</button>
+        <button class="main-tab" data-tab="stats">Estatísticas</button>
+        <button class="main-tab" data-tab="manage">Gerenciar</button>
       </nav>
     </div>
 
@@ -34,7 +112,7 @@
             <polyline points="1.5 5.2 4.5 8.2 10.5 1.8"></polyline>
           </svg>
         </span>
-        <span>Iniciar em Tela Cheia</span>
+        <span>Iniciar em tela cheia</span>
       </label>
 
       <button id="appearance-btn" class="icon-btn" title="Temas, tamanho dos cards e sons de navegação">
@@ -44,15 +122,6 @@
           <circle cx="8.5" cy="7.5" r="1"></circle>
           <circle cx="6.5" cy="12.5" r="1"></circle>
           <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
-        </svg>
-      </button>
-
-      <button id="app-fullscreen-btn" class="icon-btn" title="Colocar o Monolith em tela cheia (F11 / Y no controle)">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 3 21 3 21 9"></polyline>
-          <polyline points="9 21 3 21 3 15"></polyline>
-          <line x1="21" y1="3" x2="14" y2="10"></line>
-          <line x1="3" y1="21" x2="10" y2="14"></line>
         </svg>
       </button>
 
@@ -85,7 +154,18 @@
             <rect x="3" y="14" width="7" height="7" rx="1"></rect>
             <rect x="14" y="14" width="7" height="7" rx="1"></rect>
           </svg>
-          <span>Minhas Listas</span>
+          <span>Minhas listas</span>
+        </button>
+        <button id="sidebar-hof-btn" class="sidebar-nav-btn" title="Hall da Fama — Vitrine de Jogos Zerados">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+            <path d="M4 22h16"></path>
+            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+          </svg>
+          <span>Hall da Fama</span>
         </button>
       </div>
 
@@ -122,7 +202,7 @@
     <div class="modal-card modal-compact">
       <button id="list-picker-close" class="modal-close" title="Fechar (Esc)">✕</button>
       <div class="modal-compact-header">
-        <h3>Adicionar às Listas</h3>
+        <h3>Adicionar às listas</h3>
         <p id="list-picker-game-title" class="modal-subtitle"></p>
       </div>
       <div id="list-picker-items" class="list-picker-items"></div>
@@ -138,12 +218,12 @@
     <div class="modal-card modal-compact">
       <button id="list-editor-close" class="modal-close" title="Fechar (Esc)">✕</button>
       <div class="modal-compact-header">
-        <h3 id="list-editor-heading">Nova Lista</h3>
+        <h3 id="list-editor-heading">Nova lista</h3>
         <p class="modal-subtitle">Organize seus jogos em coleções personalizadas.</p>
       </div>
       <form id="list-editor-form" class="list-editor-form">
         <div class="form-field">
-          <label for="list-editor-name">Nome da Lista</label>
+          <label for="list-editor-name">Nome da lista</label>
           <input id="list-editor-name" type="text" maxlength="50" placeholder="Ex: Finalizados, Clássicos, 100%..." required autocomplete="off" />
         </div>
         <div class="form-field">
@@ -156,7 +236,7 @@
         </div>
         <div class="list-editor-actions">
           <button type="button" id="list-editor-cancel" class="btn btn-ghost">Cancelar</button>
-          <button type="submit" class="btn btn-primary" id="list-editor-submit">Criar Lista</button>
+          <button type="submit" class="btn btn-primary" id="list-editor-submit">Criar lista</button>
         </div>
       </form>
     </div>
@@ -167,19 +247,22 @@
     <div class="modal-card modal-integrate">
       <button id="emu-integrate-close" class="modal-close" title="Fechar (Esc)">✕</button>
       <div class="modal-compact-header">
-        <h3 id="emu-integrate-heading">Integrar Emulador</h3>
+        <h3 id="emu-integrate-heading">Integrar emulador</h3>
         <p id="emu-integrate-sub" class="modal-subtitle"></p>
       </div>
 
       <div class="emu-pick-actions">
         <button type="button" id="emu-pick-archive-btn" class="btn btn-primary">
-          📦 Selecionar .zip / .7z do Emulador
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+          <span>Selecionar .zip / .7z do Emulador</span>
         </button>
         <button type="button" id="emu-pick-exe-btn" class="btn btn-ghost">
-          📄 Escolher .exe já extraído
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>
+          <span>Escolher .exe já extraído</span>
         </button>
         <button type="button" id="emu-open-dir-btn" class="btn btn-ghost">
-          📁 Abrir pasta do emulador
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.5.7l1.3 1.6a2 2 0 0 0 1.5.7H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+          <span>Abrir pasta do emulador</span>
         </button>
       </div>
 
@@ -192,7 +275,7 @@
 
       <form id="emu-link-form" class="list-editor-form hidden">
         <div class="form-field">
-          <label for="emu-link-name">Nome do Emulador</label>
+          <label for="emu-link-name">Nome do emulador</label>
           <input id="emu-link-name" type="text" maxlength="60" placeholder="Ex: melonDS, Azahar, Cemu..." required autocomplete="off" />
         </div>
         <div class="form-field">
@@ -203,11 +286,11 @@
           <summary>Opções avançadas (argumentos de linha de comando)</summary>
           <div class="advanced-fields">
             <div class="form-field">
-              <label for="emu-link-args">Argumentos (Modo Janela)</label>
+              <label for="emu-link-args">Argumentos (modo janela)</label>
               <input id="emu-link-args" type="text" placeholder="{rom}" autocomplete="off" />
             </div>
             <div class="form-field">
-              <label for="emu-link-fs-args">Argumentos (Tela Cheia)</label>
+              <label for="emu-link-fs-args">Argumentos (tela cheia)</label>
               <input id="emu-link-fs-args" type="text" placeholder="-f {rom}" autocomplete="off" />
             </div>
             <p class="field-hint">Use <code>{rom}</code> onde o caminho do jogo deve ser inserido.</p>
@@ -215,7 +298,7 @@
         </details>
         <div class="list-editor-actions">
           <button type="button" id="emu-link-cancel" class="btn btn-ghost">Cancelar</button>
-          <button type="submit" class="btn btn-play" id="emu-link-submit">Salvar e Integrar</button>
+          <button type="submit" class="btn btn-primary" id="emu-link-submit">Salvar e integrar</button>
         </div>
       </form>
     </div>
@@ -226,7 +309,7 @@
     <div class="modal-card modal-integrate">
       <button id="create-console-close" class="modal-close" title="Fechar (Esc)">✕</button>
       <div class="modal-compact-header">
-        <h3>Criar Emulador / Console</h3>
+        <h3>Criar emulador / console</h3>
         <p class="modal-subtitle">Escolha um console pronto ou crie um personalizado. A pasta <strong>Jogos</strong> será criada automaticamente.</p>
       </div>
 
@@ -238,7 +321,7 @@
 
         <div id="custom-console-fields" class="custom-console-fields hidden">
           <div class="form-field">
-            <label for="custom-console-name">Nome do Console / Emulador</label>
+            <label for="custom-console-name">Nome do console / emulador</label>
             <input id="custom-console-name" type="text" maxlength="55" placeholder="Ex: Atari Jaguar, Neo Geo..." autocomplete="off" />
           </div>
           <div class="form-field">
@@ -249,7 +332,7 @@
 
         <div class="list-editor-actions">
           <button type="button" id="create-console-cancel" class="btn btn-ghost">Cancelar</button>
-          <button type="submit" class="btn btn-primary" id="create-console-submit">Criar Emulador</button>
+          <button type="submit" class="btn btn-primary" id="create-console-submit">Criar emulador</button>
         </div>
       </form>
     </div>
@@ -260,7 +343,7 @@
     <div class="modal-card modal-integrate">
       <button id="appearance-close" class="modal-close" title="Fechar (Esc)">✕</button>
       <div class="modal-compact-header">
-        <h3>Aparência & Sons</h3>
+        <h3>Aparência e sons</h3>
         <p class="modal-subtitle">Personalize o tema, o tamanho dos cards e os efeitos sonoros do Monolith.</p>
       </div>
 
@@ -270,11 +353,11 @@
           <div id="theme-picker-grid" class="theme-picker-grid">
             <button type="button" class="theme-card" data-pick-theme="graphite">
               <span class="theme-preview tp-graphite"></span>
-              <span class="theme-label">Grafite Neutro</span>
+              <span class="theme-label">Grafite neutro</span>
             </button>
             <button type="button" class="theme-card" data-pick-theme="oled">
               <span class="theme-preview tp-oled"></span>
-              <span class="theme-label">OLED Preto Puro</span>
+              <span class="theme-label">OLED preto puro</span>
             </button>
             <button type="button" class="theme-card" data-pick-theme="steam">
               <span class="theme-preview tp-steam"></span>
@@ -282,7 +365,7 @@
             </button>
             <button type="button" class="theme-card" data-pick-theme="retro">
               <span class="theme-preview tp-retro"></span>
-              <span class="theme-label">Retrô Arcade</span>
+              <span class="theme-label">Retrô arcade</span>
             </button>
           </div>
         </div>
@@ -311,11 +394,87 @@
             <span id="sound-volume-value" class="modal-subtitle">45%</span>
           </div>
           <div style="display:flex; align-items:center; gap:10px;">
-            <input id="sound-volume-slider" type="range" min="5" max="100" step="5" value="45" style="flex:1; accent-color:#22c55e; cursor:pointer;" />
-            <button type="button" id="sound-test-btn" class="btn btn-ghost">🔊 Testar</button>
+            <input id="sound-volume-slider" type="range" min="5" max="100" step="5" value="45" style="flex:1; accent-color:#e4e4e7; cursor:pointer;" />
+            <button type="button" id="sound-test-btn" class="btn btn-ghost">
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              <span>Testar</span>
+            </button>
           </div>
         </div>
+
+        <div class="form-field">
+          <label class="appearance-check-row">
+            <input type="checkbox" id="cover-3d-toggle" checked />
+            <div>
+              <strong>Efeito 3D e brilho de colecionador nas capas</strong>
+              <span>Inclinação 3D suave e reflexo luminoso acompanhando o mouse nas capas e na vitrine do Hall da Fama.</span>
+            </div>
+          </label>
+        </div>
+        <div class="form-field">
+          <label class="appearance-check-row">
+            <input type="checkbox" id="boot-intro-toggle" checked />
+            <div>
+              <strong>Intro de abertura do Monolith</strong>
+              <span>Animação curta do prisma acendendo com um acorde suave ao abrir o app (clique ou aperte qualquer tecla para pular).</span>
+            </div>
+          </label>
+          <button type="button" id="boot-preview-btn" class="btn btn-ghost" style="align-self:flex-start; margin-top:8px;">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>
+            <span>Pré-visualizar intro</span>
+          </button>
+        </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Hall of Fame / Game Completion Modal -->
+  <div id="hof-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-integrate">
+      <button id="hof-modal-close" class="modal-close" title="Fechar (Esc)">✕</button>
+      <div class="modal-compact-header">
+        <h3 id="hof-modal-title" class="icon-heading"><svg class="ui-icon ui-icon-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55-.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg> <span>Hall da Fama</span></h3>
+        <p id="hof-modal-sub" class="modal-subtitle">Registre quando você zerou este jogo e eternize ele na sua vitrine.</p>
+      </div>
+      <form id="hof-form" class="list-editor-form">
+        <label class="appearance-check-row">
+          <input type="checkbox" id="hof-completed-check" />
+          <div>
+            <strong>Jogo zerado (exibir no Hall da Fama)</strong>
+            <span>Ganha selo dourado de troféu na biblioteca e entra na sua estante de clássicos concluídos.</span>
+          </div>
+        </label>
+
+        <div id="hof-details-fields" class="hof-details-fields">
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+            <div class="form-field">
+              <label for="hof-date-input">Data em que zerou</label>
+              <input id="hof-date-input" type="date" />
+            </div>
+            <div class="form-field">
+              <label>Quantas vezes zerou</label>
+              <div class="hof-stepper">
+                <button type="button" id="hof-count-dec" class="btn btn-ghost">−</button>
+                <span id="hof-count-val">1x</span>
+                <button type="button" id="hof-count-inc" class="btn btn-ghost">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="hof-verdict-input">Frase final / veredito (opcional)</label>
+            <textarea id="hof-verdict-input" rows="3" maxlength="300" placeholder="Ex.: Final absurdo, trilha sonora inesquecível. Um dos melhores do PS2."></textarea>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="hof-cancel-btn" class="btn btn-ghost">Cancelar</button>
+          <button type="submit" class="btn btn-primary">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55-.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+            <span>Salvar no Hall da Fama</span>
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -328,7 +487,10 @@
       <div class="lightbox-bar">
         <span id="shot-lightbox-meta" class="lightbox-meta"></span>
         <div class="lightbox-actions">
-          <button id="shot-lightbox-banner" class="btn btn-primary">🖼️ Usar como Banner de fundo</button>
+          <button id="shot-lightbox-banner" class="btn btn-primary">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5a2 2 0 0 0-2.8 0L5 19"/></svg>
+            <span>Usar como Banner de fundo</span>
+          </button>
           <button id="shot-lightbox-delete" class="btn btn-ghost danger">Excluir</button>
         </div>
       </div>
@@ -338,7 +500,7 @@
 
   <!-- Discreet Gamepad HUD (visible only when controller is connected) -->
   <div id="gamepad-hud" class="gamepad-hud hidden">
-    <span class="gp-hud-pill"><span class="gp-hud-dot"></span> 🎮 <span id="gamepad-hud-name">Controle conectado</span></span>
+    <span class="gp-hud-pill"><span class="gp-hud-dot"></span> <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h4M8 9v4"/><circle cx="15.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="17.5" cy="12" r="1" fill="currentColor" stroke="none"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.69 6.21A3 3 0 0 0 5 18a3 3 0 0 0 2.53-1.4l1.15-1.8a2 2 0 0 1 1.69-.93h3.26a2 2 0 0 1 1.69.93l1.15 1.8A3 3 0 0 0 19 18a3 3 0 0 0 2.988-3.2l-.69-6.21A4 4 0 0 0 17.32 5Z"/></svg> <span id="gamepad-hud-name">Controle conectado</span></span>
     <span class="gp-hud-hints">
       <span><b>D-Pad</b> Navegar</span>
       <span><b>A / ✕</b> Abrir</span>
@@ -352,8 +514,10 @@
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="/sounds.js?v=12"></script>
-  <script src="/app.js?v=12"></script>
-  <script src="/gamepad.js?v=12"></script>
+  <script src="/icons.js"></script>
+  <script src="/sounds.js"></script>
+  <script src="/boot.js"></script>
+  <script type="module" src="/js/main.js"></script>
+  <script src="/gamepad.js"></script>
 </body>
 </html>
