@@ -42,6 +42,22 @@ class TitleMatchingTests(unittest.TestCase):
         self.assertEqual(covers._title_score("New Super Mario Bros U Deluxe", ["New Super Mario Bros. U Deluxe"]), 1.0)
         self.assertEqual(covers._title_score("Mega Man Zero", ["Mega Man Zero (video game)"]), 1.0)
 
+    def test_compilation_subtitle_matches_the_game(self):
+        title = covers._clean_search_title("Super Mario Advance 2 - Super Mario World")
+        self.assertGreaterEqual(covers._title_score(title, ["Super Mario World"]), 0.62)
+        # the full title still wins over a subtitle-only match
+        self.assertGreater(
+            covers._title_score("The Legend of Zelda - Ocarina of Time", ["The Legend of Zelda: Ocarina of Time"]),
+            covers._title_score("The Legend of Zelda - Ocarina of Time", ["Ocarina of Time"]),
+        )
+
+    def test_multilingual_only_labels_are_used(self):
+        fake = {"entities": {"Q10680": {"id": "Q10680", "labels": {"mul": {"value": "PlayStation 2"}}}}}
+        covers._WD_LABEL_CACHE.pop("Q10680", None)
+        with mock.patch.object(covers, "_wm_json", return_value=fake):
+            self.assertEqual(covers._wd_labels(["Q10680"])["Q10680"]["en"], "PlayStation 2")
+        covers._WD_LABEL_CACHE.pop("Q10680", None)
+
     def test_unrelated_titles_score_low(self):
         self.assertLess(covers._title_score("Super Mario Odyssey", ["Nintendo Switch"]), 0.62)
         self.assertLess(

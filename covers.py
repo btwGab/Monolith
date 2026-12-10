@@ -560,7 +560,7 @@ def _wiki_api(lang: str, params: dict) -> dict:
     return _wm_json(f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(q))
 
 
-def _wd_entities(ids: list[str], props: str, languages: str = "en|pt") -> dict:
+def _wd_entities(ids: list[str], props: str, languages: str = "en|pt|mul") -> dict:
     out: dict = {}
     ids = [i for i in dict.fromkeys(ids) if i]
     for start in range(0, len(ids), 40):
@@ -588,7 +588,10 @@ def _wd_labels(ids: list[str]) -> dict[str, dict]:
         ents = _wd_entities(missing, "labels")
         for i in missing:
             labels = ents.get(i, {}).get("labels", {})
-            _WD_LABEL_CACHE[i] = {lang: v.get("value", "") for lang, v in labels.items()}
+            vals = {lang: v.get("value", "") for lang, v in labels.items()}
+            # Many items now keep their name only as a "mul" (multilingual) label.
+            vals.setdefault("en", vals.get("mul", ""))
+            _WD_LABEL_CACHE[i] = vals
     return {i: _WD_LABEL_CACHE.get(i, {}) for i in ids}
 
 
@@ -623,14 +626,22 @@ def _norm_title(s: str) -> str:
 
 
 def _title_score(game_title: str, names: list[str]) -> float:
-    target = _norm_title(game_title)
+    """Similarity of the ROM title to the item's names (0..1). A subtitle of two
+    or more words also counts, slightly discounted: compilations and ports are
+    often named "<Compilation> - <Game>" ("Super Mario Advance 2 - Super Mario
+    World" is the article "Super Mario World")."""
+    targets = [(_norm_title(game_title), 1.0)]
+    parts = re.split(r"\s*:\s+|\s+-\s+", game_title or "")
+    if len(parts) > 1 and len(_norm_title(parts[-1]).split()) >= 2:
+        targets.append((_norm_title(parts[-1]), 0.9))
     best = 0.0
     for n in names:
         cand = _norm_title(n)
         if not cand:
             continue
-        r = 1.0 if cand == target else difflib.SequenceMatcher(None, target, cand).ratio()
-        best = max(best, r)
+        for target, weight in targets:
+            r = 1.0 if cand == target else difflib.SequenceMatcher(None, target, cand).ratio()
+            best = max(best, r * weight)
     return best
 
 
@@ -670,7 +681,7 @@ def _is_game_entity(ent: dict) -> bool:
 
 def _entity_names(ent: dict) -> list[str]:
     names = []
-    for lang in ("en", "pt"):
+    for lang in ("en", "pt", "mul"):
         lbl = ent.get("labels", {}).get(lang, {}).get("value")
         if lbl:
             names.append(lbl)
