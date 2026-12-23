@@ -14,7 +14,7 @@ THEMES = [
     {
         "id": "monolith",
         "name": "Monolith",
-        "description": "Liso e escuro, com as capas em destaque",
+        "description": "Um salão escuro com os jogos em monólitos de vidro",
         "colors": [
             {"id": "graphite", "name": "Grafite", "swatch": ["#1a1a1e", "#0c0c0e", "#ffffff"]},
             {"id": "oled", "name": "Preto OLED", "swatch": ["#101014", "#000000", "#ffffff"]},

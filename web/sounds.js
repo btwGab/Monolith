@@ -131,6 +131,14 @@
   };
   const NOISES_16 = { eject: [0.07, 0.8, 900], plug: [0.09, 1.4, 420], blow: [0.42, 1.6, 1500, 0.4] };
 
+  // The Monolith theme's hall: low, glassy tones. Each one: [frequency, end frequency, seconds, gain, start]
+  const HALL_TONES = {
+    step: [[98, 92, 0.42, 0.24, 0], [784, 784, 0.3, 0.05, 0.05]],
+    rise: [[110, 110, 0.9, 0.22, 0], [329.6, 329.6, 0.8, 0.07, 0.08]],
+    door: [110, 220, 329.6, 440, 659.3].map((f, i) => [f, f, 1.7 - i * 0.15, 0.2 - i * 0.03, i * 0.13]),
+    gold: [523.3, 659.3, 784, 1046.5, 1318.5].map((f, i) => [f, f, 1.2, 0.09, i * 0.2]),
+  };
+
   function play(kind = "select") {
     const c = ensureCtx();
     if (!c) return;
@@ -147,6 +155,8 @@
           tone(c, { type: "square", freq, dur: dur + 0.02, gain: 0.09, delay });
           delay += dur;
         }
+      } else if (HALL_TONES[kind]) {
+        for (const [freq, endFreq, dur, gain, delay] of HALL_TONES[kind]) tone(c, { freq, endFreq, dur, gain, delay });
       } else if (profile === "switch") {
         // Tactile Nintendo Switch-inspired crisp pops & wooden clicks
         switch (kind) {

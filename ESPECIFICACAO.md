@@ -63,8 +63,8 @@ flowchart LR
 
 ### 3.1 Grafo de Dependências (Sem Ciclos)
 - **Backend Python**: `presets / covers / saves_media` → `storage` → `scanner` → `installer` → `server` → `launch.pyw`.
-- **Frontend ES Modules (zero build step)**: `icons.js / sounds.js / boot.js` → `js/state.js` → `js/api.js` → módulos de tela (`sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`), temas (`scene-16bit.js` → `stage-16bit.js` → `pages-16bit.js` → `theme-16bit.js`; `theme-8bit.js`; ambos usam `arrow-keys.js`) → `js/main.js` (orquestrador + registro `nav.*` para evitar importações circulares).
-- **CSS em Cascata Ordenada**: `web/styles.css` importa os 8 módulos em `web/css/` na ordem exata de cascata; o `server.py` envia `Cache-Control: no-store` para `.html`, `.js`, `.css` e `.svg` (eliminando query strings `?v=` manuais).
+- **Frontend ES Modules (zero build step)**: `icons.js / sounds.js / boot.js` → `js/state.js` → `js/api.js` → módulos de tela (`sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`), temas (`scene-16bit.js` → `stage-16bit.js` → `pages-16bit.js` → `theme-16bit.js`; `theme-8bit.js`; `hall-monolith.js` → `theme-monolith.js`; os três usam `arrow-keys.js`) → `js/main.js` (orquestrador + registro `nav.*` para evitar importações circulares).
+- **CSS em Cascata Ordenada**: `web/styles.css` importa os 9 módulos em `web/css/` na ordem exata de cascata; o `server.py` envia `Cache-Control: no-store` para `.html`, `.js`, `.css` e `.svg` (eliminando query strings `?v=` manuais).
 
 ### 3.2 Ciclo de Vida da Execução
 1. **Inicialização silenciosa**: o usuário abre `Monolith.vbs` (ou o atalho gerado por `Criar Atalho.bat`), que dispara `pythonw launch.pyw` sem exibir janela de console (se `pythonw` não estiver no `PATH`, tenta `pyw`; se nenhum existir, exibe um aviso pedindo a instalação do Python 3).
@@ -105,7 +105,7 @@ flowchart LR
 | `presets.py` | Catálogo de 14 presets prontos de consoles adicionais e detecção automática por extensão / manifesto / Title ID |
 | `file_picker.py` | Processo isolado para seletores nativos do Windows (arquivos, imagens, pastas) |
 | `tests/test_metadata_bios.py` | Testes offline da escolha de artigo (títulos, tipo de item, ano, gêneros, falha de rede) e da checagem de BIOS em pastas temporárias |
-| `tests/test_smoke.py` | Suíte automatizada `unittest` com 19 testes (backend, temas e cores, backups máx. 3, screenshots, Hall da Fama, bloqueio de requisições de outros sites, integridade de ES Modules/CSS/SVG, zero emojis e portabilidade) |
+| `tests/test_smoke.py` | Suíte automatizada `unittest` (backend, temas e cores, backups máx. 3, screenshots, Hall da Fama, bloqueio de requisições de outros sites, integridade de ES Modules/CSS/SVG, zero emojis e portabilidade) |
 | `assets/` | Ícone oficial: `monolith.svg` (vetor mestre), `monolith.png` (512 px) e `monolith.ico` (16 a 256 px, usado pelo atalho), todos gerados por `tools/render_icons.py` |
 | `tools/render_icons.py` | Ferramenta de desenvolvimento (não usada pelo app) onde fica a geometria do ícone (`build_svg`, `FACET_HALF_WIDTH`): gera `assets/monolith.svg`, `monolith.png`, `monolith.ico`, `web/favicon.ico`, `web/icon.png` e `web/favicon.svg`; `--preview` gera só uma folha de prévia. Requer Chrome/Edge e Pillow |
 | `tools/render_pixel_font.py` | Ferramenta de desenvolvimento (não usada pelo app): desenha a fonte pixel própria do tema Cartucho 16-bit, com acentos do português, e grava `web/fonts/`. Só biblioteca padrão |
@@ -115,8 +115,8 @@ flowchart LR
 | Arquivo | Responsabilidade |
 | :--- | :--- |
 | `index.html` | Shell principal, overlay da intro de boot, barra superior, sidebar, modais e lightbox |
-| `styles.css` | Ponto de entrada CSS que importa os 8 módulos ordenados em `web/css/` |
-| `css/01-base-shell.css` | Tokens do tema Monolith e suas cores (`graphite`, `oled`, `steam`, `retro`), densidade de cards, topbar, sidebar e botões |
+| `styles.css` | Ponto de entrada CSS que importa os 9 módulos ordenados em `web/css/` |
+| `css/01-base-shell.css` | Tokens-base do tema Monolith e suas cores (`graphite`, `oled`, `steam`, `retro`), densidade de cards, topbar, sidebar e botões |
 | `css/02-game-page.css` | Hero da Página do Jogo, galeria de screenshots/lightbox, painel de saves, HUD do controle e modal de Aparência |
 | `css/03-library-lists.css` | Prateleiras da Home, cards de capa e tela Minhas Listas |
 | `css/04-emulators-manage.css` | Abas Emuladores e Gerenciar, controles de capa e estados vazios |
@@ -124,11 +124,12 @@ flowchart LR
 | `css/06-stats-hof-boot.css` | Estatísticas + Diário 3DS, Hall da Fama, ícones SVG e animação da Intro de Boot |
 | `css/07-theme-16bit.css` | Tema **Cartucho 16-bit** completo, todo dentro de `:root[data-theme="16bit"]` (CSS aninhado), com as cores do tema no fim do arquivo; fora disso ficam só a fonte, o cartão do tema em Aparência e o que os outros temas escondem (`.only-16bit`, `.stats-key`, `.top-game-blocks`) |
 | `css/08-theme-8bit.css` | Tema **Portátil 8-bit** completo, todo dentro de `:root[data-theme="8bit"]`: primeiro zera a aparência herdada, depois monta as telas com 4 tons. As cores ficam no fim do arquivo |
+| `css/09-theme-monolith.css` | Tema **Monolith**, todo dentro de `:root[data-theme="monolith"]`: palco do salão, telas rearranjadas, capas sobre vidro, botões e diálogos. As cores do salão (`--hall-ground`, `--hall-haze`, `--hall-stone`) ficam no início |
 | `fonts/` | Fontes próprias: `monolith-pixel-400.ttf` e `monolith-pixel-700.ttf` (16-bit, `tools/render_pixel_font.py`) e `monolith-8bit.ttf` (8-bit, `tools/render_8bit_font.py`) |
 | `icons.js` | Biblioteca própria de 31 ícones vetoriais geométricos em SVG (zero emojis) + `LEGACY_ICON_MAP`, que converte emojis/símbolos antigos salvos em `state.json` para as chaves vetoriais |
 | `assets/` | Emblemas vetoriais dedicados (`emblem-trophy.svg`, `emblem-gamepad.svg`) |
 | `favicon.ico`, `favicon.svg`, `icon.png` | Ícones da janela/aba do aplicativo, gerados por `tools/render_icons.py`; o `favicon.svg` (variante com a face de luz mais larga para 16 a 32 px) também é o ícone da barra superior |
-| `sounds.js` | Sintetizador Web Audio API sem arquivos MP3 externos (perfis `Switch`, `PS5`, `Desligado` + acorde de boot), os sons do tema Cartucho 16-bit (com eco) e os bipes do tema Portátil 8-bit (`CHIP_NOTES`) |
+| `sounds.js` | Sintetizador Web Audio API sem arquivos MP3 externos (perfis `Switch`, `PS5`, `Desligado` + acorde de boot), os sons do tema Cartucho 16-bit (com eco), os bipes do tema Portátil 8-bit (`CHIP_NOTES`) e os tons do salão do tema Monolith (`HALL_TONES`) |
 | `boot.js` | Sequência da intro de abertura (~2,5s + fade 0,56s; a animação em si fica em `css/06-stats-hof-boot.css`), acorde sincronizado com o acendimento da face de luz, cache instantâneo em `localStorage` e pulo por clique/tecla |
 | `gamepad.js` | Navegação espacial 2D via Web Gamepad API com HUD discreto e atalhos de controle. Expõe `window.MonolithPad` para os temas de console usarem a mesma navegação nas setas do teclado; `MonolithPad.intercept` deixa uma tela (o mapa, a tela título) receber os comandos antes |
 | `js/state.js` | Estado compartilhado (`state`), referências DOM (`els`), helpers de ícones e registro `nav` |
@@ -142,7 +143,9 @@ flowchart LR
 | `js/pages-16bit.js` | Telas próprias do tema 16-bit: Mapa, fase das Estatísticas e Sala do tesouro |
 | `js/stage-16bit.js` | Peças comuns do tema 16-bit: cores e rótulos tirados das capas, faixa de cenário animada, cartuchos em `<canvas>`, transições, faíscas e texto digitado |
 | `js/scene-16bit.js` | Desenhos do tema 16-bit em pixels, sem DOM: cenários, horas do dia, mascote, cartucho, baú, cristal e tocha |
-| `js/arrow-keys.js` | Setas, `Enter` e `Esc` nos temas de console |
+| `js/theme-monolith.js` | Comportamento do tema Monolith: o que fica no salão em cada tela, Jogar, sorteio, jogo zerado e comandos. Parado nos outros temas |
+| `js/hall-monolith.js` | O salão em 3D (`SlabHall`): monólitos, luz, reflexos e poeira em WebGL2 puro, sem bibliotecas |
+| `js/arrow-keys.js` | Setas, `Enter` e `Esc` nos três temas |
 | `js/theme-8bit.js` | Comportamento do tema Portátil 8-bit: capas e medalhas em pixels, item escolhido, caixa de texto, ficha do jogo, transições, sorteio e teclado. Parado nos outros temas |
 | `js/modals.js` | Modais de List Picker, Editor de Listas, Integrar Emulador, Criar Console e Aparência |
 | `js/main.js` | Ponto de entrada (`<script type="module">`), navegação entre abas, tilt 3D, atalhos globais e heartbeat |
@@ -222,7 +225,7 @@ Preferências em `settings` (com valores padrão):
   - Alternância de agrupamento entre **Consoles** e **Listas**.
   - **Drag-and-drop completo**: arraste para reordenar grupos (consoles ou listas) e jogos dentro de cada grupo, persistido via `/api/sidebar-layout`.
   - Indicador pulsante em tempo real para jogos atualmente em execução.
-- **Destaque "Continuar jogando"** no topo do Início: o jogo jogado por último, com a capa desfocada de fundo, pôster com reflexo no piso, console, emulador, última sessão e tempo total, botão **JOGAR** direto e **Ver página do jogo** (vira "Jogando agora" enquanto o jogo está aberto; não aparece se nada foi jogado ainda).
+- **Destaque do Início**: o jogo jogado por último, com console, última sessão, tempo total, **Jogar** e **Ver página do jogo**. Cada tema o mostra do seu jeito; no Monolith ele é o primeiro de uma fila de monólitos (veja 6.2).
 - **Prateleiras Personalizáveis no Início**:
   - **Jogados recentemente** (até 8 últimos títulos com tempo relativo).
   - **Prateleiras de Listas Personalizadas** (Favoritos, Jogando Agora, Finalizados e qualquer lista criada pelo usuário).
@@ -232,7 +235,7 @@ Preferências em `settings` (com valores padrão):
 - **Cards de Colecionador**:
   - Só capa, título e uma linha de meta: ponto na cor do console + sigla + tempo relativo (prateleira de recentes) ou tempo jogado. O tamanho do arquivo fica na gaveta **Editar** da página do jogo.
   - Sobre a capa: nota em estrelas, selo dourado do Hall da Fama (incluindo contador de replays `2x`, `3x`...), indicadores de listas e status `JOGANDO`.
-  - **Hover**: o card sobe e a borda esquerda da capa acende como a aresta de luz do ícone.
+  - **Hover** (tema Monolith): a borda esquerda da capa acende como a aresta de luz do ícone e as outras capas da prateleira escurecem.
   - **Efeito 3D & Brilho Holográfico**: inclinação em perspectiva acompanhando o cursor + reflexo especular suave (ativável/desativável em *Aparência* via `cover3dEffect`).
 
 ### 5.3 Página Dedicada do Jogo
@@ -253,7 +256,7 @@ A página separa o que é para **ler e jogar** (sempre visível) do que é **ges
   - **Saves**: detecção automática de saves individuais (`.sav`, `.srm`, `.dsv`, Title ID de Switch, etc.) ou pastas de saves do emulador (Memory Cards de PS1/PS2, Dolphin, PPSSPP, etc.), toggle de **Auto-backup ao fechar**, backup manual em 1 clique, restauração com cópia de segurança automática (`pre_restore`), histórico limitado a **no máximo 3 backups** por jogo/console (e 1 `pre_restore`), e atalhos para abrir/redefinir pastas.
 
 ### 5.4 Estatísticas, Diário estilo *Nintendo 3DS Activity Log* e Hall da Fama
-- **Painel de KPIs**: tempo total jogado, zerados (taxa de conclusão da biblioteca), sessões registradas (com média por sessão) e maior maratona registrada. Cada KPI tem um traço curto da aresta de luz à esquerda.
+- **Painel de KPIs**: tempo total jogado, zerados (taxa de conclusão da biblioteca), sessões registradas (com média por sessão) e maior maratona registrada.
 - **Diário de atividade (14 ou 30 dias)**: gráfico de barras diário com horas por dia e tooltip detalhado de sessões. Barras brancas em fade; a de hoje acende com brilho.
 - **Ritmo por dia da semana**: distribuição de horas de domingo a sábado; o dia de pico acende em branco.
 - **Jogos Mais Jogados & Tempo por Console**: ranking dos top 8 títulos e barras proporcionais por plataforma.
@@ -300,7 +303,7 @@ Busca em cascata com cache local, travas por jogo (`COVER_FETCH_LOCKS`) para evi
     - `X / □` inicia o jogo (na Página do Jogo); `Y / △` alterna a tela cheia da janela do Monolith.
     - `LB / RB` trocam as abas principais (ou navegam entre prints quando o Lightbox está aberto).
     - `Select / View` volta ao Início da Biblioteca; `Start / Menu` leva o foco ao botão **JOGAR**.
-  - HUD discreto no rodapé exibido somente com controle ativo; anel de foco branco (não verde, que é reservado ao JOGAR), ocultado automaticamente ao mexer o mouse.
+  - HUD discreto no rodapé exibido somente com controle ativo; anel de foco branco (não verde, que é reservado ao jogo em execução), ocultado automaticamente ao mexer o mouse.
 - **Áudio Sintetizado (`sounds.js`)**:
   - 3 perfis: **Switch** (cliques táteis e pops), **PS5** (acordes vítreos suaves) e **Desligado**. No tema Portátil 8-bit, os dois primeiros viram bipes de onda quadrada; o volume e **Desligado** continuam valendo.
   - Controle de volume (`5%` a `100%`) e botão de teste no modal de Aparência.
@@ -312,7 +315,7 @@ Busca em cascata com cache local, travas por jogo (`COVER_FETCH_LOCKS`) para evi
 ### 6.1 Identidade Monolith
 - **Símbolo**: prisma de base quadrada em perspectiva isométrica, em obsidiana com fade para o preto, centralizado num quadrado arredondado grafite. A aresta da frente é chanfrada numa face estreita que emite luz branca: a luz nasce no topo (vazando suavemente para a face superior e as laterais), desce em fade e continua no reflexo do prisma sobre um piso espelhado. Sóbrio e atemporal, sem texto nem cor.
 - **Fonte única**: a geometria do ícone fica em `tools/render_icons.py` (`build_svg`), que gera o `assets/monolith.svg` e todos os arquivos de ícone (PNG, ICO, favicons); o prisma da intro de abertura usa a mesma geometria. Tamanhos até 32 px usam uma face de luz mais larga para continuar visível.
-- **Aresta de luz como linguagem da interface**: a face de luz do ícone vira o indicador de "onde estou" em todo o app: sublinhado da aba principal ativa, traço vertical no atalho/jogo ativo da sidebar, borda esquerda da capa no hover dos cards (e das capas em Gerenciar), borda esquerda dos cards de emulador e das linhas de ranking/sessões no hover, traço dos KPIs das Estatísticas, barra do dia de hoje no diário, marcador do "Continuar jogando", borda da gaveta **Editar** e marcador dos avisos (toasts; vermelho em erros). No Hall da Fama a aresta fica dourada. Pôsteres em destaque (Início e página do jogo) têm reflexo no piso, como o prisma.
+- **Aresta de luz como linguagem da interface**: a face de luz do ícone vira o indicador de "onde estou" em todo o app: sublinhado da aba principal ativa, traço vertical no atalho/jogo ativo da sidebar, borda esquerda da capa no hover dos cards (e das capas em Gerenciar), borda esquerda dos cards de emulador e das linhas de ranking/sessões no hover, pilares do diário das Estatísticas, quina dos monólitos, borda da gaveta **Editar** e marcador dos avisos (toasts; vermelho em erros). Nos jogos zerados a aresta fica dourada. Nas abas e na sidebar ela desliza até o novo item.
 - **Tipografia calma**: textos em caixa normal (sem maiúsculas forçadas) e pesos médios; títulos usam `Segoe UI Variable Display` (`--font-display`). O único texto todo em maiúsculas é o wordmark **MONOLITH**, espaçado.
 - **Interface monocromática** (vale para todas as telas e modais): superfícies translúcidas brancas (`--surface`, `--surface-2`) no lugar de caixas com borda; botões secundários sem borda; o estado "ligado" de toggles, checkboxes, seleções (tema, executável, preset, lista) e controles segmentados é branco. Botões de confirmar em modais usam o botão primário branco.
 - **Zero emojis na interface**: todos os indicadores, botões, títulos e ícones de listas utilizam um pacote próprio de **31 ícones vetoriais SVG** (`web/icons.js`) com traço uniforme (`stroke-width: 2`, cantos arredondados) que herdam `currentColor` e se adaptam a todos os temas, complementados por dois emblemas geométricos dedicados (`emblem-trophy.svg` em obsidiana/ouro metálico e `emblem-gamepad.svg` prismático).
@@ -326,7 +329,7 @@ A lista de temas e cores fica só em `themes.py`: ela valida o que o servidor ac
 
 | Tema | Chave | Característica Visual |
 | :--- | :--- | :--- |
-| **Monolith** *(padrão)* | `monolith` | Liso, escuro e monocromático, com foco total nas capas |
+| **Monolith** *(padrão)* | `monolith` | Salão escuro em 3D, com os jogos em monólitos de vidro que iluminam o ambiente com a cor da capa |
 | **Cartucho 16-bit** | `16bit` | Console de 16 bits: carcaça de plástico, botões moldados, fonte pixel e capas em cartuchos (dourados nos jogos zerados) |
 | **Portátil 8-bit** | `8bit` | Tela de console de bolso em 4 tons, com capas em pixels, caixas de RPG e medalhas nos jogos zerados |
 
@@ -351,8 +354,21 @@ Cores do Portátil 8-bit, sempre com 4 tons e uma moldura:
 
 No Cartucho 16-bit, cada cor só redefine a lista de papéis no início de `07-theme-16bit.css` (`--shell` carcaça, `--bay` área principal, `--cart` cartucho, `--accent` botões, e seus tons). O dourado dos zerados e as cores dos botões A, B, X e Y são iguais em todas.
 
+#### Tema Monolith
+- **Salão**: o topo do Início, a página do jogo, as Estatísticas e o Hall da Fama dividem um mesmo cenário 3D: um piso polido e monólitos do formato do ícone. A luz do ambiente e da quina vem da cor da capa em destaque; jogo zerado tem contorno dourado.
+- **Monólitos**: têm todos o mesmo tamanho. A capa fica centralizada, na proporção original, e a sobra acima e abaixo vira vidro polido que reflete a própria capa e se desfaz nas cores dela. Jogo sem capa mostra o nome gravado.
+- **Início**: fila com o último jogo na frente e até 9 jogos ao todo, completada com outros da biblioteca quando há poucos recentes. Setas, clique num monólito ou nas marcas trocam o da frente.
+- **Página do jogo**: o monólito fica à direita e acompanha o mouse. Os textos ficam à esquerda; os dados e as últimas sessões, à direita. Um print definido como banner vira a parede do fundo do salão.
+- **Estatísticas**: cada dia é um pilar de luz com a altura do tempo jogado; passar por ele mostra o tempo e os jogos.
+- **Hall da Fama**: todos os jogos têm lugar, em ordem de console e depois alfabética. Os não zerados ficam com a capa borrada e um "?". Um jogo recém-zerado é revelado na primeira visita.
+- **Jogar**: o monólito vira de quina, a luz desce e abre uma porta até o jogo estar rodando. Corre em paralelo à abertura do emulador, sem atrasá-la.
+- **Sortear jogo**: a fila corre e para no sorteado. **Zerar**: uma luz dourada sobe pelo monólito.
+- **Desempenho**: metade dos quadros quando nada muda, e parado com um jogo aberto e o Monolith em segundo plano. Com *movimento reduzido* no Windows, não há animações.
+- **Sem WebGL2**, ou se a placa de vídeo perder o cenário 3 vezes, as telas aparecem na forma simples, com o mesmo estilo.
+- **Limites**: seletores `:has()` sobre os cards travam bibliotecas grandes (segundos por tela); use uma classe ligada no JS, como `lit-shelf-m`.
+
 #### Tema Cartucho 16-bit
-Assim como o Portátil 8-bit, muda a forma das telas, e não só as cores. As regras de 6.1 e 6.3 (aresta de luz, interface monocromática, JOGAR verde) valem para o tema Monolith.
+Assim como o Portátil 8-bit, muda a forma das telas, e não só as cores. As regras de 6.1 e 6.3 (aresta de luz, interface monocromática, verde só para jogo aberto) valem para o tema Monolith.
 - **Console no topo**: o destaque do Início e o topo da página do jogo viram um console, com o cartucho no slot, uma luz de estado (*Cartucho pronto*, *Trocando*, *Ligando*, *Jogando*) e os botões sobre o plástico.
 - **Mundos**: atrás do cartucho passa um cenário em camadas onde o mascote (o prisma do Monolith) corre e pula; clicar nele também faz pular. O cenário sai do gênero e do título do jogo, com tons tirados da capa, e a hora do dia depende da cor do tema. Na página do jogo, o botão **Cenário** troca o mundo, e a escolha fica no `localStorage` (`monolith.scenes16`). Um print definido como banner vira o fundo padrão daquele jogo.
 - **Início**: clicar num cartucho o encaixa no console, e o lugar dele na prateleira fica vazio (*No console*). Clicar de novo, ou no cartucho encaixado, abre a página do jogo.
@@ -381,7 +397,7 @@ Assim como o Portátil 8-bit, muda a forma das telas, e não só as cores. As re
 - **Limites**: a fonte só é usada em 16, 24, 32 e 48px, e textos longos continuam em Segoe UI. As cores das prateleiras não aparecem. Com *movimento reduzido* no Windows, não há animações.
 
 ### 6.3 Cor Semântica e Microinterações
-- **Ação Primária (Jogar)**: verde vibrante (`#22c55e → #16a34a`) reservado ao botão **JOGAR** e ao estado "jogando agora" (ponto pulsante, selo `JOGANDO`). É a única cor forte da interface além das capas; ações como abrir emulador, sortear jogo, backup e salvar usam botões neutros.
+- **Ação Primária (Jogar)**: botão branco, o mais forte da tela. O verde (`#22c55e`) fica reservado ao jogo aberto (botão *Jogando*, ponto pulsante, selo `JOGANDO`); ações como abrir emulador, sortear jogo, backup e salvar usam botões neutros.
 - **Acento por Console**: cada console possui cor e gradiente próprios, mostrados só em pontos pequenos (grupos da sidebar, linha de meta dos cards, etiqueta de console, títulos dos cards de emulador e das linhas de Gerenciar), no traço do bloco do emulador em Gerenciar, nas barras finas de "Tempo por console" e no fundo de reserva quando falta capa.
 - **Avisos**: laranja (`#f59e0b`) para emulador pendente; vermelho para ações destrutivas (aparece no hover) e erros.
 - **Hall da Fama**: acento dourado metálico (`#fbbf24` / `#f59e0b`) reservado exclusivamente para conquistas de jogos zerados e avaliações em estrelas (troféus, selo "Zerado", estrelas, contadores e a aresta dourada dos cards do Hall da Fama).
@@ -453,6 +469,7 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 | Nova rota da API | `server.py` (`do_GET` ou o dicionário `routes` em `do_POST`) e `web/js/api.js` (`apiGet` / `apiPost`) |
 | Regras de acesso à API (origem, host, Content-Type) | `server.py` (`_request_rejection`, `_allowed_hosts`) |
 | Tokens visuais (cores, superfícies, aresta de luz, fonte de títulos) | `web/css/01-base-shell.css` (`:root`: `--surface`, `--surface-2`, `--hair`, `--seam`, `--seam-h`, `--font-display`; cores do tema em `:root[data-theme="monolith"][data-color=...]`) |
+| Tema Monolith | Visual em `web/css/09-theme-monolith.css`; telas e animações em `web/js/theme-monolith.js`; luz, vidro e reflexos nos shaders de `hall-monolith.js`. O tema move os elementos já prontos da página: mudou o Início, a página do jogo ou as Estatísticas? Conferir `layoutHome`, `layoutGame` e `layoutStats` |
 | Tema Cartucho 16-bit | Visual em `web/css/07-theme-16bit.css`; telas e animações em `web/js/theme-16bit.js` e `pages-16bit.js`; desenhos em `scene-16bit.js`; letras em `tools/render_pixel_font.py`. O tema move os elementos já prontos da página: mudou o Início, a página do jogo ou as Estatísticas? Conferir `layoutHomeHero`, `layoutGamePage` e `layoutResults16` |
 | Tema Portátil 8-bit | Visual em `web/css/08-theme-8bit.css`; comportamento em `web/js/theme-8bit.js`; letras em `tools/render_8bit_font.py`. Tela ou botão novo sai sem estilo por causa do reset no início do CSS: dar um estilo a ele ali. Mudou a página do jogo? Conferir `layoutGamePage` |
 | Animação de tema ao jogar ou sortear | Incluir a função em `nav.launchEffects` ou `nav.rouletteEffects` (`js/state.js`); cada uma confere se o seu tema está ativo |

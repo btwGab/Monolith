@@ -806,9 +806,8 @@ function onLookChange() {
   const look = [root.dataset.theme, root.dataset.color, root.dataset.cardSize].join("|");
   if (look === lastLook) return;
   lastLook = look;
-  const wasOn = mounted;
   if (isOn16()) forgetColors16();
-  if (wasOn && isOn16()) nav.renderMainCanvas(); // everything is drawn with the new colors
+  if (isOn16() && state.library) nav.renderMainCanvas(); // everything is drawn with the new colors, on a clean page
   else mount();
 }
 

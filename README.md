@@ -4,14 +4,14 @@
   <img src="assets/monolith.png" width="112" alt="Monolith" />
 </p>
 
-Cliente desktop portátil para organizar sua coleção de consoles, emuladores, jogos, screenshots e backups de saves numa interface monocromática, onde as capas são a cor e a "aresta de luz" do ícone marca onde você está.  
+Cliente desktop portátil para organizar sua coleção de consoles, emuladores, jogos, screenshots e backups de saves numa interface escura, onde os jogos são monólitos de vidro que iluminam a tela com a cor da capa.  
 **Zero dependências externas** — usa apenas Python 3 (biblioteca padrão) + interface HTML/CSS/JS local aberta em modo aplicativo (Chrome/Edge).
 
 ## Recursos
 - **Biblioteca personalizável:** destaque **Continuar jogando** com o último jogo; barra lateral com busca (`/`) e agrupamento por consoles ou listas, tudo reordenável por drag-and-drop; prateleiras recolhíveis e com cor customizável (**Jogados recentemente**, suas listas personalizadas e **Todos os jogos** com filtros e ordenação).
 - **Página do Jogo:** topo cinematográfico com a capa refletida; sinopse, ano e gêneros automáticos (Wikipédia PT-BR/EN, conferidos na Wikidata para não pegar o artigo do console ou da série) e editáveis à mão, avaliação 1–5 estrelas, anotações pessoais com auto-save e galeria de prints (com banner personalizado). Capa, arquivo, emulador, renomear e backup/restauração de saves (máx. 3 backups por jogo, auto-backup ao fechar) ficam na gaveta **Editar**.
 - **Estatísticas e Hall da Fama:** tempo de jogo rastreado automaticamente, diário de atividade de 14/30 dias, ranking de jogos e consoles, sorteador de jogos e vitrine dos jogos zerados.
-- **Temas, densidade e sons:** 3 temas (*Monolith*; *Cartucho 16-bit*, em que o app vira um console com cartuchos, mundos animados, mapa dos jogos e sala do tesouro; e *Portátil 8-bit*, uma tela de bolso em 4 tons com capas em pixels e medalhas), cada um com suas cores, cards `P / M / G`, intro de abertura e efeitos sonoros estilo console (*Switch* / *PS5*) sintetizados via Web Audio API.
+- **Temas, densidade e sons:** 3 temas (*Monolith*, um salão em 3D com os jogos em monólitos de vidro; *Cartucho 16-bit*, em que o app vira um console com cartuchos, mundos animados, mapa dos jogos e sala do tesouro; e *Portátil 8-bit*, uma tela de bolso em 4 tons com capas em pixels e medalhas), cada um com suas cores, cards `P / M / G`, intro de abertura e efeitos sonoros estilo console (*Switch* / *PS5*) sintetizados via Web Audio API.
 - **Navegação por controle (Gamepad):** controle o app inteiro pelo gamepad (Xbox/PS/Switch) com 0% de CPU quando desconectado.
 - **Checagem de BIOS:** a aba Emuladores avisa quando falta a BIOS do PS1/PS2, as chaves e o firmware do Switch ou o firmware do PS3, mostra a pasta onde o emulador procura e copia o arquivo para lá se ele já estiver em outro lugar do PC.
 - **Gerenciador integrado:** adicione jogos (com extração inteligente de `.zip`/`.7z`/`.rar`), remova com segurança para a Lixeira, troque emuladores ou crie novos consoles a partir de 14 presets.
