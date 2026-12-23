@@ -101,10 +101,11 @@ flowchart LR
 | `covers.py` | Motor de capas multi-provedor (`COVER_ENGINE_VERSION = 2`) e busca de sinopse, ano e gêneros (Wikipédia para achar o artigo, Wikidata para confirmar que é um jogo; `META_VERSION = 2`) |
 | `bios_check.py` | Checagem de BIOS (PS1/DuckStation, PS2/PCSX2), chaves e firmware (Switch: família yuzu/Eden e Ryujinx) e firmware do PS3 (RPCS3), olhando onde cada emulador procura, e cópia segura quando o arquivo está em outro lugar do PC |
 | `saves_media.py` | Detecção de pastas de saves e screenshots por emulador, compactação `.zip`, limite de 3 backups e restauração segura |
+| `themes.py` | Registro dos temas e das cores de cada um, com validação e conversão das preferências salvas antes da separação entre tema e cor |
 | `presets.py` | Catálogo de 14 presets prontos de consoles adicionais e detecção automática por extensão / manifesto / Title ID |
 | `file_picker.py` | Processo isolado para seletores nativos do Windows (arquivos, imagens, pastas) |
 | `tests/test_metadata_bios.py` | Testes offline da escolha de artigo (títulos, tipo de item, ano, gêneros, falha de rede) e da checagem de BIOS em pastas temporárias |
-| `tests/test_smoke.py` | Suíte automatizada `unittest` com 16 testes (backend, temas, backups máx. 3, screenshots, Hall da Fama, bloqueio de requisições de outros sites, integridade de ES Modules/CSS/SVG, zero emojis e portabilidade) |
+| `tests/test_smoke.py` | Suíte automatizada `unittest` com 18 testes (backend, temas e cores, backups máx. 3, screenshots, Hall da Fama, bloqueio de requisições de outros sites, integridade de ES Modules/CSS/SVG, zero emojis e portabilidade) |
 | `assets/` | Ícone oficial: `monolith.svg` (vetor mestre), `monolith.png` (512 px) e `monolith.ico` (16 a 256 px, usado pelo atalho), todos gerados por `tools/render_icons.py` |
 | `tools/render_icons.py` | Ferramenta de desenvolvimento (não usada pelo app) onde fica a geometria do ícone (`build_svg`, `FACET_HALF_WIDTH`): gera `assets/monolith.svg`, `monolith.png`, `monolith.ico`, `web/favicon.ico`, `web/icon.png` e `web/favicon.svg`; `--preview` gera só uma folha de prévia. Requer Chrome/Edge e Pillow |
 | `tools/render_pixel_font.py` | Ferramenta de desenvolvimento (não usada pelo app): desenha a fonte pixel própria do tema Cartucho 16-bit, com acentos do português, e grava `web/fonts/`. Só biblioteca padrão |
@@ -114,13 +115,13 @@ flowchart LR
 | :--- | :--- |
 | `index.html` | Shell principal, overlay da intro de boot, barra superior, sidebar, modais e lightbox |
 | `styles.css` | Ponto de entrada CSS que importa os 7 módulos ordenados em `web/css/` |
-| `css/01-base-shell.css` | Tokens, 4 temas (`graphite`, `oled`, `steam`, `retro`), densidade de cards, topbar, sidebar e botões |
+| `css/01-base-shell.css` | Tokens do tema Monolith e suas cores (`graphite`, `oled`, `steam`, `retro`), densidade de cards, topbar, sidebar e botões |
 | `css/02-game-page.css` | Hero da Página do Jogo, galeria de screenshots/lightbox, painel de saves, HUD do controle e modal de Aparência |
 | `css/03-library-lists.css` | Prateleiras da Home, cards de capa e tela Minhas Listas |
 | `css/04-emulators-manage.css` | Abas Emuladores e Gerenciar, controles de capa e estados vazios |
 | `css/05-modals-effects.css` | Modais gerais, toasts e motor visual do efeito 3D holográfico nas capas |
 | `css/06-stats-hof-boot.css` | Estatísticas + Diário 3DS, Hall da Fama, ícones SVG e animação da Intro de Boot |
-| `css/07-theme-16bit.css` | Tema **Cartucho 16-bit** completo, todo dentro de `:root[data-theme="16bit"]` (CSS aninhado); fora desse bloco ficam só a fonte, o cartão do tema em Aparência e o que os outros temas escondem (`.only-16bit`, `.stats-key`, `.top-game-blocks`) |
+| `css/07-theme-16bit.css` | Tema **Cartucho 16-bit** completo, todo dentro de `:root[data-theme="16bit"]` (CSS aninhado), com as cores do tema no fim do arquivo; fora disso ficam só a fonte, o cartão do tema em Aparência e o que os outros temas escondem (`.only-16bit`, `.stats-key`, `.top-game-blocks`) |
 | `fonts/` | `monolith-pixel-400.ttf` e `monolith-pixel-700.ttf`, fonte própria gerada por `tools/render_pixel_font.py` |
 | `icons.js` | Biblioteca própria de 31 ícones vetoriais geométricos em SVG (zero emojis) + `LEGACY_ICON_MAP`, que converte emojis/símbolos antigos salvos em `state.json` para as chaves vetoriais |
 | `assets/` | Emblemas vetoriais dedicados (`emblem-trophy.svg`, `emblem-gamepad.svg`) |
@@ -184,7 +185,8 @@ Preferências em `settings` (com valores padrão):
 | `fullscreen` | `defaultFullscreen` do config (`true`) | Iniciar jogos em tela cheia |
 | `autoFetchCovers` | `true` | Buscar capas automaticamente |
 | `autoBackupSaves` | `true` | Backup automático de saves ao fechar o jogo |
-| `theme` | `graphite` | `graphite`, `oled`, `steam`, `retro` ou `16bit` |
+| `theme` | `monolith` | Tema do app: `monolith` ou `16bit` (lista em `themes.py`) |
+| `colors` | primeira cor de cada tema | Cor escolhida em cada tema, por exemplo `{"monolith": "graphite", "16bit": "steam"}`. Para mudar, `POST /api/settings` com `color`, que vale para o tema ativo |
 | `cardSize` | `md` | Tamanho dos cards: `sm` (P), `md` (M) ou `lg` (G) |
 | `uiSound` | `switch` | Perfil de som: `switch`, `ps5` ou `off` |
 | `uiSoundVolume` | `0.45` | Volume dos sons (ajustável de 5% a 100%) |
@@ -307,18 +309,29 @@ Busca em cascata com cache local, travas por jogo (`COVER_FETCH_LOCKS`) para evi
 - **Zero emojis na interface**: todos os indicadores, botões, títulos e ícones de listas utilizam um pacote próprio de **31 ícones vetoriais SVG** (`web/icons.js`) com traço uniforme (`stroke-width: 2`, cantos arredondados) que herdam `currentColor` e se adaptam a todos os temas, complementados por dois emblemas geométricos dedicados (`emblem-trophy.svg` em obsidiana/ouro metálico e `emblem-gamepad.svg` prismático).
 
 ### 6.2 Paleta e Temas (`styles.css`)
-O usuário pode alternar em tempo real entre 5 temas visuais e 3 escalas de cards (`P`, `M`, `G`):
+A aparência tem duas escolhas independentes, em tempo real, além de 3 escalas de cards (`P`, `M`, `G`):
+- **Tema**: a forma do app (disposição, letra, materiais, animações). Vai em `data-theme` no `<html>`.
+- **Cor**: a paleta dentro do tema. Vai em `data-color`. Cada tema tem a sua lista de cores e lembra a última escolhida.
+
+A lista de temas e cores fica só em `themes.py`: ela valida o que o servidor aceita, vai em `/api/library` (`themes`) e monta os cartões da janela de Aparência. A primeira cor de cada tema é a padrão.
 
 | Tema | Chave | Característica Visual |
 | :--- | :--- | :--- |
-| **Grafite Neutro** *(padrão)* | `graphite` | Quase preto neutro (`#0c0c0e` / `#0e0e11`), zero tom azulado, foco total nas capas |
-| **OLED Preto Puro** | `oled` | Preto absoluto `#000000` com superfícies `#0b0b0d` e bordas sutis para máximo contraste |
-| **Azul Steam** | `steam` | Paleta clássica azul-petróleo (`#1b2838` / `#141c27`) com brilho superior azul-celeste |
-| **Retrô Arcade** | `retro` | Roxo profundo (`#15101f` / `#0e0a16`) com acentos sutis em magenta e violeta |
-| **Cartucho 16-bit** | `16bit` | Console de 16 bits: carcaça de plástico claro, área escura, botões roxos moldados, fonte pixel e capas em cartuchos (dourados nos jogos zerados) |
+| **Monolith** *(padrão)* | `monolith` | Liso, escuro e monocromático, com foco total nas capas |
+| **Cartucho 16-bit** | `16bit` | Console de 16 bits: carcaça de plástico, botões moldados, fonte pixel e capas em cartuchos (dourados nos jogos zerados) |
+
+| Cor | Chave | No Monolith | No Cartucho 16-bit |
+| :--- | :--- | :--- | :--- |
+| **Clássico claro** | `classic` | — | Carcaça cinza-clara e botões roxos *(padrão)* |
+| **Grafite** | `graphite` | Quase preto neutro (`#0c0c0e`), sem tom azulado *(padrão)* | Carcaça grafite, cartuchos cinza-escuros, botões roxos |
+| **Preto OLED** | `oled` | Preto absoluto com superfícies `#0b0b0d` | Área principal em preto absoluto, carcaça quase preta |
+| **Azul Steam** | `steam` | Azul-petróleo (`#1b2838`) com brilho azul-celeste | Carcaça e cartuchos azul-petróleo, botões azuis |
+| **Roxo arcade** | `retro` | Roxo profundo (`#15101f`) com toques de magenta | Carcaça e cartuchos roxos, botões magenta |
+
+No Cartucho 16-bit, cada cor só redefine a lista de papéis no início de `07-theme-16bit.css` (`--shell` carcaça, `--bay` área principal, `--cart` cartucho, `--accent` botões, e seus tons). O dourado dos zerados e as cores dos botões A, B, X e Y são iguais em todas.
 
 #### Tema Cartucho 16-bit
-É o único tema que muda a forma das telas, e não só as cores. As regras de 6.1 e 6.3 (aresta de luz, interface monocromática, JOGAR verde) valem para os outros quatro.
+É o único tema que muda a forma das telas, e não só as cores. As regras de 6.1 e 6.3 (aresta de luz, interface monocromática, JOGAR verde) valem para o tema Monolith.
 - **Console no topo**: o destaque do Início e o topo da página do jogo viram um console, com o cartucho do jogo no slot, uma luz de estado (*Cartucho pronto*, *Trocando cartucho*, *Soprando cartucho*, *Sorteando jogo*, *Jogando*) e os botões sobre o plástico. Com o jogo aberto, o cartucho fica afundado e a luz acesa.
 - **Trocar de jogo**: o cartucho antigo salta e o novo voa da capa clicada até o slot (cerca de 0,75 s). Uma troca nova interrompe a anterior sem deixar restos.
 - **JOGAR**: o cartucho sai, leva dois sopros e volta para o slot (cerca de 1 s), em paralelo à abertura do emulador, sem atrasá-la.
@@ -400,9 +413,10 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 | Animação da intro de abertura | `web/index.html` (`#boot-intro`), `web/css/06-stats-hof-boot.css` (seção *MONOLITH BOOT INTRO*) e `web/boot.js` (duração e atraso do acorde) |
 | Nova rota da API | `server.py` (`do_GET` ou o dicionário `routes` em `do_POST`) e `web/js/api.js` (`apiGet` / `apiPost`) |
 | Regras de acesso à API (origem, host, Content-Type) | `server.py` (`_request_rejection`, `_allowed_hosts`) |
-| Tokens visuais (cores, superfícies, aresta de luz, fonte de títulos) | `web/css/01-base-shell.css` (`:root`: `--surface`, `--surface-2`, `--hair`, `--seam`, `--seam-h`, `--font-display`; temas em `:root[data-theme=...]`) |
+| Tokens visuais (cores, superfícies, aresta de luz, fonte de títulos) | `web/css/01-base-shell.css` (`:root`: `--surface`, `--surface-2`, `--hair`, `--seam`, `--seam-h`, `--font-display`; cores do tema em `:root[data-theme="monolith"][data-color=...]`) |
 | Tema Cartucho 16-bit | Visual em `web/css/07-theme-16bit.css`; animações em `web/js/theme-16bit.js`; letras em `tools/render_pixel_font.py`. O console é encaixado em `.home-hero` / `.gp-hero`: ao mudar essas estruturas, conferir também neste tema |
-| Novo tema | `server.py` (`handle_settings`), cartão em `web/index.html` (`data-pick-theme`), CSS em `:root[data-theme=...]` |
+| Nova cor de um tema | Entrada em `themes.py` e bloco `:root[data-theme="..."][data-color="..."]` no CSS do tema. O cartão em Aparência aparece sozinho |
+| Novo tema | Entrada em `themes.py` e um arquivo `web/css/0N-theme-<id>.css` com tudo dentro de `:root[data-theme="<id>"]`, importado em `web/styles.css`; o desenho do cartão fica em `.theme-preview[data-preview="<id>"]` |
 | Destaque "Continuar jogando" do Início | `web/js/home.js` (`renderContinueHero`) e `web/css/03-library-lists.css` (seção *HOME: "CONTINUAR JOGANDO" HERO*) |
 | Gaveta "Editar" da página do jogo | `web/js/game-page.js` (`setGameDrawerOpen` / `closeGameDrawer`, IDs `gp-drawer*`), `web/css/02-game-page.css`, `web/js/main.js` (`Esc`) e `web/gamepad.js` (botão `B` e foco) |
 
@@ -413,8 +427,8 @@ A partir da raiz do projeto, execute:
 python -m unittest discover -s Launcher/tests -v
 ```
 
-A suíte (29 testes) executa em ~2 segundos em diretórios temporários isolados (sem tocar seus dados reais) e valida:
-- Gravação de sessões, tempo de jogo, Hall da Fama e preferências (`bootIntro`, `cover3dEffect`, `theme`, `crtLines`), e todo tema de Aparência aceito pelo servidor.
+A suíte (31 testes) executa em ~2 segundos em diretórios temporários isolados (sem tocar seus dados reais) e valida:
+- Gravação de sessões, tempo de jogo, Hall da Fama e preferências (`bootIntro`, `cover3dEffect`, `theme`, `colors`, `crtLines`), conversão das preferências antigas, e toda cor de cada tema aceita pelo servidor e com CSS próprio.
 - Persistência de listas com chaves de ícones vetoriais.
 - Upload/banner/exclusão de screenshots por console (`Arquivos/<Console>/Screenshots/<Jogo>/`).
 - Backups por console com limite automático de **3 arquivos**, restauração e exclusão.

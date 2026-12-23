@@ -378,16 +378,54 @@ els.createConsoleForm.addEventListener("submit", async (e) => {
 });
 
 // ==================== APPEARANCE, THEMES & SOUNDS MODAL ====================
+const swatchVars = (c) => `--sw-shell:${c.swatch[0]}; --sw-bg:${c.swatch[1]}; --sw-accent:${c.swatch[2]};`;
+
+const themeCardHtml = (t) => `
+  <button type="button" class="theme-card" data-pick-theme="${t.id}">
+    <span class="theme-preview" data-preview="${t.id}"><i></i><i></i><i></i></span>
+    <span class="theme-label">${escapeHtml(t.name)}</span>
+    <span class="theme-desc">${escapeHtml(t.description)}</span>
+  </button>`;
+
+const colorCardHtml = (c) => `
+  <button type="button" class="theme-card color-card" data-pick-color="${c.id}">
+    <span class="color-swatch" style="${swatchVars(c)}"></span>
+    <span class="theme-label">${escapeHtml(c.name)}</span>
+  </button>`;
+
+/** Theme and color cards come from the server registry (themes.py), so new ones appear by themselves.
+    Cards are only rebuilt when the list changes: keyboard and controller keep their place. */
+function syncThemePickers(settings) {
+  const themes = state.library?.themes || [];
+  const active = themes.find((t) => t.id === settings.theme) || themes[0];
+  if (!active) return;
+  const colorOf = (t) => t.colors.find((c) => c.id === settings.colors?.[t.id]) || t.colors[0];
+  const mark = (btn, on) => {
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", String(on));
+  };
+
+  if (!els.themePickerGrid.childElementCount) els.themePickerGrid.innerHTML = themes.map(themeCardHtml).join("");
+  if (els.colorPickerGrid.dataset.theme !== active.id) {
+    els.colorPickerGrid.dataset.theme = active.id;
+    els.colorPickerGrid.innerHTML = active.colors.map(colorCardHtml).join("");
+  }
+  themes.forEach((t) => {
+    const btn = els.themePickerGrid.querySelector(`[data-pick-theme="${t.id}"]`);
+    if (!btn) return;
+    mark(btn, t === active);
+    btn.querySelector(".theme-preview").style.cssText = swatchVars(colorOf(t));
+  });
+  els.colorPickerGrid.querySelectorAll("[data-pick-color]").forEach((btn) => mark(btn, btn.dataset.pickColor === colorOf(active).id));
+}
+
 export function syncAppearanceModalUI() {
   const s = state.library?.settings || {};
-  const theme = s.theme || "graphite";
   const cardSize = s.cardSize || "md";
   const uiSound = s.uiSound || "switch";
   const vol = Math.round(((typeof s.uiSoundVolume === "number" ? s.uiSoundVolume : 0.45) * 100));
 
-  els.themePickerGrid?.querySelectorAll("[data-pick-theme]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.pickTheme === theme);
-  });
+  syncThemePickers(s);
   els.cardSizePicker?.querySelectorAll("[data-pick-cardsize]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.pickCardsize === cardSize);
   });
@@ -431,11 +469,17 @@ els.appearanceModal?.addEventListener("click", (e) => {
   if (e.target === els.appearanceModal) closeAppearanceModal();
 });
 
-els.themePickerGrid?.querySelectorAll("[data-pick-theme]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    window.MonolithAudio?.play("toggle");
-    updateAppearancePatch({ theme: btn.dataset.pickTheme });
-  });
+els.themePickerGrid?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-pick-theme]");
+  if (!btn) return;
+  window.MonolithAudio?.play("toggle");
+  updateAppearancePatch({ theme: btn.dataset.pickTheme });
+});
+els.colorPickerGrid?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-pick-color]");
+  if (!btn) return;
+  window.MonolithAudio?.play("toggle");
+  updateAppearancePatch({ color: btn.dataset.pickColor });
 });
 
 els.cardSizePicker?.querySelectorAll("[data-pick-cardsize]").forEach((btn) => {

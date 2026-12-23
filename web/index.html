@@ -12,6 +12,7 @@
       var bp = JSON.parse(localStorage.getItem("monolith.bootPrefs") || "{}");
       document.documentElement.dataset.boot = bp && bp.intro === false ? "off" : "on";
       if (bp && bp.theme) document.documentElement.dataset.theme = bp.theme;
+      if (bp && bp.color) document.documentElement.dataset.color = bp.color;
     } catch (e) {}
   </script>
 </head>
@@ -345,34 +346,18 @@
       <button id="appearance-close" class="modal-close" title="Fechar (Esc)">✕</button>
       <div class="modal-compact-header">
         <h3>Aparência e sons</h3>
-        <p class="modal-subtitle">Personalize o tema, o tamanho dos cards e os efeitos sonoros do Monolith.</p>
+        <p class="modal-subtitle">Personalize o tema, a cor, o tamanho dos cards e os efeitos sonoros do Monolith.</p>
       </div>
 
       <div class="list-editor-form">
         <div class="form-field">
-          <label>Tema visual</label>
-          <div id="theme-picker-grid" class="theme-picker-grid">
-            <button type="button" class="theme-card" data-pick-theme="graphite">
-              <span class="theme-preview tp-graphite"></span>
-              <span class="theme-label">Grafite neutro</span>
-            </button>
-            <button type="button" class="theme-card" data-pick-theme="oled">
-              <span class="theme-preview tp-oled"></span>
-              <span class="theme-label">OLED preto puro</span>
-            </button>
-            <button type="button" class="theme-card" data-pick-theme="steam">
-              <span class="theme-preview tp-steam"></span>
-              <span class="theme-label">Azul Steam</span>
-            </button>
-            <button type="button" class="theme-card" data-pick-theme="retro">
-              <span class="theme-preview tp-retro"></span>
-              <span class="theme-label">Retrô arcade</span>
-            </button>
-            <button type="button" class="theme-card theme-card-wide" data-pick-theme="16bit">
-              <span class="theme-preview tp-16bit"><i></i><i></i><i></i></span>
-              <span class="theme-label">Cartucho 16-bit</span>
-            </button>
-          </div>
+          <label id="theme-picker-label">Tema</label>
+          <div id="theme-picker-grid" class="theme-picker-grid" role="group" aria-labelledby="theme-picker-label"></div>
+        </div>
+
+        <div class="form-field">
+          <label id="color-picker-label">Cor</label>
+          <div id="color-picker-grid" class="color-picker-grid" role="group" aria-labelledby="color-picker-label"></div>
         </div>
 
         <div class="form-field">

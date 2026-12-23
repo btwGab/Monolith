@@ -22,6 +22,7 @@ LAUNCHER_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAUNCHER_DIR))
 
 import server  # noqa: E402
+import themes  # noqa: E402
 
 
 def _get_handler_class():
@@ -205,13 +206,31 @@ class MonolithBackendTests(unittest.TestCase):
         self.assertEqual(settings["theme"], "16bit")
         self.assertTrue(settings["crtLines"])
 
-    def test_every_theme_card_is_accepted_by_the_server(self):
-        html = (LAUNCHER_DIR / "web" / "index.html").read_text(encoding="utf-8")
-        themes = re.findall(r'data-pick-theme="([^"]+)"', html)
-        self.assertGreaterEqual(len(themes), 5)
-        for theme in themes:
-            self.h.post_json("/api/settings", {"theme": theme})
-            self.assertEqual(server.APP.state["settings"]["theme"], theme)
+    def test_each_theme_accepts_and_remembers_its_colors(self):
+        for theme in themes.THEMES:
+            self.h.post_json("/api/settings", {"theme": theme["id"]})
+            for color in theme["colors"]:
+                self.h.post_json("/api/settings", {"color": color["id"]})
+                self.assertEqual(server.APP.state["settings"]["colors"][theme["id"]], color["id"])
+
+        # Each theme keeps its last color, even after a restart, and refuses foreign ones
+        self.h.post_json("/api/settings", {"theme": "monolith"})
+        self.h.post_json("/api/settings", {"color": "classic"})
+        server.APP.refresh()
+        settings = server.APP.library["settings"]
+        self.assertEqual(settings["theme"], "monolith")
+        self.assertEqual(settings["colors"], {t["id"]: t["colors"][-1]["id"] for t in themes.THEMES})
+        self.assertEqual(server.APP.library["themes"], themes.THEMES)
+
+    def test_settings_saved_before_theme_and_color_split(self):
+        server.APP.state["settings"].pop("colors", None)
+        server.APP.state["settings"]["theme"] = "steam"
+        server.save_state(server.APP.state)
+        server.APP.refresh()
+        settings = server.APP.library["settings"]
+        self.assertEqual(settings["theme"], "monolith")
+        self.assertEqual(settings["colors"]["monolith"], "steam")
+        self.assertEqual(settings["colors"]["16bit"], "classic")
 
     def test_lists_preserve_vector_icon_keys(self):
         self.h.post_json("/api/lists/create", {"name": "Classicos", "icon": "trophy", "color": "#f59e0b"})
@@ -383,6 +402,12 @@ class MonolithStaticAndPortabilityTests(unittest.TestCase):
         for cf in css_files:
             nc = re.sub(r"/\*.*?\*/", "", cf.read_text(encoding="utf-8"), flags=re.S)
             self.assertEqual(nc.count("{"), nc.count("}"), f"Unbalanced CSS braces in {cf.name}")
+
+    def test_every_theme_color_has_its_css(self):
+        css = "".join(p.read_text(encoding="utf-8") for p in (LAUNCHER_DIR / "web" / "css").glob("*.css"))
+        for theme in themes.THEMES:
+            for color in theme["colors"][1:]:  # the first color is the theme's own base
+                self.assertIn(f':root[data-theme="{theme["id"]}"][data-color="{color["id"]}"]', css)
 
     def test_css_references_exist_and_fonts_have_mime(self):
         web = LAUNCHER_DIR / "web"

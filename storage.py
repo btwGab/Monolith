@@ -23,6 +23,7 @@ PICKER_SCRIPT = LAUNCHER_DIR / "file_picker.py"
 sys.path.insert(0, str(LAUNCHER_DIR))
 import covers  # noqa: E402
 import saves_media  # noqa: E402
+import themes  # noqa: E402
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 COVERS_DIR.mkdir(parents=True, exist_ok=True)
@@ -415,7 +416,8 @@ def default_state(config: dict) -> dict:
             "fullscreen": bool(config.get("defaultFullscreen", True)),
             "autoFetchCovers": True,
             "autoBackupSaves": True,
-            "theme": "graphite",
+            "theme": themes.DEFAULT_THEME,
+            "colors": themes.default_colors(),
             "cardSize": "md",
             "uiSound": "switch",
             "uiSoundVolume": 0.45,
@@ -443,6 +445,7 @@ def load_state(config: dict) -> dict:
         base = default_state(config)
         base.update(data)
         base["settings"] = {**default_state(config)["settings"], **data.get("settings", {})}
+        themes.normalize_appearance(base["settings"])
         base["recent"] = data.get("recent", [])
         base["playtime"] = data.get("playtime", {}) if isinstance(data.get("playtime"), dict) else {}
         base["sessions"] = data.get("sessions", []) if isinstance(data.get("sessions"), list) else []

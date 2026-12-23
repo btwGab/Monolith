@@ -26,6 +26,7 @@ import bios_check  # noqa: E402
 import covers  # noqa: E402
 import installer  # noqa: E402
 import presets  # noqa: E402
+import themes  # noqa: E402
 import saves_media  # noqa: E402
 import scanner  # noqa: E402
 import storage  # noqa: E402
@@ -342,6 +343,7 @@ SERVER_CODE_MTIME = max(
         LAUNCHER_DIR / "installer.py",
         LAUNCHER_DIR / "covers.py",
         LAUNCHER_DIR / "presets.py",
+        LAUNCHER_DIR / "themes.py",
         LAUNCHER_DIR / "saves_media.py",
     )
     if p.exists()
@@ -1221,8 +1223,7 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             settings["autoFetchCovers"] = bool(body["autoFetchCovers"])
         if "autoBackupSaves" in body:
             settings["autoBackupSaves"] = bool(body["autoBackupSaves"])
-        if "theme" in body and body["theme"] in ("graphite", "oled", "steam", "retro", "16bit"):
-            settings["theme"] = body["theme"]
+        themes.apply_appearance_change(settings, body)
         if "cardSize" in body and body["cardSize"] in ("sm", "md", "lg"):
             settings["cardSize"] = body["cardSize"]
         if "uiSound" in body and body["uiSound"] in ("off", "switch", "ps5"):

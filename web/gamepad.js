@@ -1,6 +1,7 @@
 /* Native Web Gamepad API spatial navigation for Monolith (0% CPU when disconnected) */
 (() => {
   const FOCUS_SELECTOR = [
+    "#appearance-btn",
     ".sidebar-nav-btn",
     ".sidebar-game-row",
     ".game-card",
@@ -22,6 +23,9 @@
     ".mgr-create-emu-banner",
     ".list-picker-row",
     ".preset-pick-btn",
+    ".theme-card",
+    ".modal-card .seg-btn",
+    ".modal-card .appearance-check-row",
     ".emu-candidate-row",
     ".shot-thumb",
     ".modal-card:not(.hidden) .btn",

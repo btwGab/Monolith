@@ -48,8 +48,9 @@
   --panel-bg: rgba(255, 255, 255, 0.03);
 }
 
-/* ==================== THEMES ==================== */
-:root[data-theme="oled"] {
+/* ==================== COLORS OF THE MONOLITH THEME ==================== */
+/* Graphite is the :root block above. Themes and colors are listed in themes.py */
+:root[data-theme="monolith"][data-color="oled"] {
   --bg: #000000;
   --bg-sidebar: #000000;
   --bg-topbar: #000000;
@@ -65,7 +66,7 @@
   --panel-bg: linear-gradient(180deg, #0d0d10 0%, #070709 100%);
 }
 
-:root[data-theme="steam"] {
+:root[data-theme="monolith"][data-color="steam"] {
   --bg: #1b2838;
   --bg-sidebar: #141c27;
   --bg-topbar: #171a21;
@@ -84,7 +85,7 @@
   --panel-bg: linear-gradient(180deg, rgba(35, 52, 72, 0.82) 0%, rgba(24, 36, 51, 0.9) 100%);
 }
 
-:root[data-theme="retro"] {
+:root[data-theme="monolith"][data-color="retro"] {
   --bg: #15101f;
   --bg-sidebar: #0e0a16;
   --bg-topbar: #0a0711;

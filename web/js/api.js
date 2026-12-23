@@ -111,17 +111,19 @@ export function updateDynamicAccent(color) {
 }
 
 export function applyAppearanceSettings(settings = {}) {
-  const theme = settings.theme || "graphite";
+  const theme = settings.theme || "monolith";
+  const color = settings.colors?.[theme] || "";
   const cardSize = settings.cardSize || "md";
   const uiSound = settings.uiSound || "switch";
   const vol = typeof settings.uiSoundVolume === "number" ? settings.uiSoundVolume : 0.45;
   const cover3d = settings.cover3dEffect !== false;
   document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.color = color;
   document.documentElement.dataset.cardSize = cardSize;
   document.body.dataset.cover3d = cover3d ? "on" : "off";
   document.body.dataset.crt = settings.crtLines === true ? "on" : "off";
   window.MonolithAudio?.configure(uiSound, vol);
-  window.MonolithBoot?.savePrefs({ intro: settings.bootIntro !== false, sound: uiSound, vol, theme });
+  window.MonolithBoot?.savePrefs({ intro: settings.bootIntro !== false, sound: uiSound, vol, theme, color });
 }
 
 // ==================== DATA LOADING & ACTIONS ====================

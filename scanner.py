@@ -8,6 +8,7 @@ from pathlib import Path
 import bios_check
 import presets
 import storage
+import themes
 from covers import META_VERSION
 from storage import (
     COVERS_DIR,
@@ -294,6 +295,7 @@ def build_library(config: dict, state: dict, active_sessions: dict | None = None
         "libraryRoot": str(get_library_root(config)),
         "backupsRoot": str(get_backups_root(config)),
         "settings": state["settings"],
+        "themes": themes.THEMES,
         "consoles": consoles_out,
         "presets": available_presets,
         "games": all_games,

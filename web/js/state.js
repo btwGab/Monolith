@@ -159,6 +159,7 @@ export const els = {
   appearanceModal: document.getElementById("appearance-modal"),
   appearanceClose: document.getElementById("appearance-close"),
   themePickerGrid: document.getElementById("theme-picker-grid"),
+  colorPickerGrid: document.getElementById("color-picker-grid"),
   cardSizePicker: document.getElementById("card-size-picker"),
   soundProfilePicker: document.getElementById("sound-profile-picker"),
   soundVolumeField: document.getElementById("sound-volume-field"),

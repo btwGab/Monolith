@@ -11,7 +11,7 @@ Cliente desktop portátil para organizar sua coleção de consoles, emuladores, 
 - **Biblioteca personalizável:** destaque **Continuar jogando** com o último jogo; barra lateral com busca (`/`) e agrupamento por consoles ou listas, tudo reordenável por drag-and-drop; prateleiras recolhíveis e com cor customizável (**Jogados recentemente**, suas listas personalizadas e **Todos os jogos** com filtros e ordenação).
 - **Página do Jogo:** topo cinematográfico com a capa refletida; sinopse, ano e gêneros automáticos (Wikipédia PT-BR/EN, conferidos na Wikidata para não pegar o artigo do console ou da série) e editáveis à mão, avaliação 1–5 estrelas, anotações pessoais com auto-save e galeria de prints (com banner personalizado). Capa, arquivo, emulador, renomear e backup/restauração de saves (máx. 3 backups por jogo, auto-backup ao fechar) ficam na gaveta **Editar**.
 - **Estatísticas e Hall da Fama:** tempo de jogo rastreado automaticamente, diário de atividade de 14/30 dias, ranking de jogos e consoles, sorteador de jogos e vitrine dos jogos zerados.
-- **Temas, densidade e sons:** 5 temas (*Grafite Neutro*, *OLED Preto Puro*, *Azul Steam*, *Retrô Arcade* e *Cartucho 16-bit*, em que o app vira um console com troca de cartuchos), cards `P / M / G`, intro de abertura e efeitos sonoros estilo console (*Switch* / *PS5*) sintetizados via Web Audio API.
+- **Temas, densidade e sons:** 2 temas (*Monolith* e *Cartucho 16-bit*, em que o app vira um console com troca de cartuchos), cada um com suas cores (*Grafite*, *Preto OLED*, *Azul Steam*, *Roxo arcade* e, no 16-bit, *Clássico claro*), cards `P / M / G`, intro de abertura e efeitos sonoros estilo console (*Switch* / *PS5*) sintetizados via Web Audio API.
 - **Navegação por controle (Gamepad):** controle o app inteiro pelo gamepad (Xbox/PS/Switch) com 0% de CPU quando desconectado.
 - **Checagem de BIOS:** a aba Emuladores avisa quando falta a BIOS do PS1/PS2, as chaves e o firmware do Switch ou o firmware do PS3, mostra a pasta onde o emulador procura e copia o arquivo para lá se ele já estiver em outro lugar do PC.
 - **Gerenciador integrado:** adicione jogos (com extração inteligente de `.zip`/`.7z`/`.rar`), remova com segurança para a Lixeira, troque emuladores ou crie novos consoles a partir de 14 presets.
@@ -39,6 +39,7 @@ Todo o código fica isolado dentro da pasta `Launcher/`:
 - `installer.py` — extração de arquivos compactados e instalação de jogos/emuladores
 - `covers.py` — buscador de capas e metadados multi-fonte
 - `saves_media.py` — screenshots e backup/restauração de saves
+- `themes.py` — temas do app e cores de cada um
 - `presets.py` — catálogo de consoles e perfis de emuladores
 - `file_picker.py` — seletor nativo do Windows
 - `config.example.json` — modelo mínimo de configuração

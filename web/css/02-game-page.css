@@ -936,19 +936,51 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   display: block;
 }
-.tp-graphite {
-  background: linear-gradient(135deg, #1a1a1e 0%, #0e0e11 55%, #0a0a0c 100%);
+/* Drawn with the colors of the palette in use (--sw-* come from themes.py) */
+.theme-preview[data-preview] {
+  height: 64px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sw-shell) 0 10px, var(--sw-bg) 10px);
 }
-.tp-oled {
-  background: linear-gradient(135deg, #111115 0%, #000000 50%, #000000 100%);
+.theme-preview i {
+  width: 28px;
+  height: 38px;
+  margin-bottom: 9px;
+  border-radius: 4px;
+  background: var(--sw-shell);
+  border-left: 2px solid transparent;
 }
-.tp-steam {
-  background: linear-gradient(135deg, #2a475e 0%, #1b2838 55%, #121a24 100%);
-}
-.tp-retro {
-  background: linear-gradient(135deg, #3b174d 0%, #170d26 55%, #0e2433 100%);
+.theme-preview i:first-child {
+  border-left-color: var(--sw-accent);
 }
 
+.color-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.color-card {
+  flex-direction: row;
+  align-items: center;
+}
+.color-swatch {
+  flex: none;
+  width: 42px;
+  height: 28px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--sw-shell) 0 34%, var(--sw-bg) 34% 67%, var(--sw-accent) 67%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+.theme-desc {
+  margin-top: -4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
 .theme-label {
   font-size: 12.5px;
   font-weight: 500;
