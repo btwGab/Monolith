@@ -20,63 +20,68 @@ import {
 } from "./modals.js";
 
 // ==================== NAVIGATION ====================
-function openMainTab(tab) {
-  if (state.mainTab !== tab) window.MonolithAudio?.play("tab");
-  state.mainTab = tab;
-  if (tab !== "library") updateDynamicAccent("#e5e7eb");
-  renderAll();
-  els.mainCanvas.scrollTo({ top: 0 });
+/** Changes the page. A theme may cover the screen first and call change() while it is covered. */
+function goTo(change) {
+  if (nav.transition) nav.transition(change);
+  else change();
 }
 
-function openLibraryHome() {
+function openMainTab(tab) {
+  const change = () => {
+    state.mainTab = tab;
+    if (tab !== "library") updateDynamicAccent("#e5e7eb");
+    renderAll();
+    els.mainCanvas.scrollTo({ top: 0 });
+  };
+  if (state.mainTab === tab) return change();
   window.MonolithAudio?.play("tab");
-  state.mainTab = "library";
-  state.libraryView = "home";
-  state.selectedGameId = null;
-  updateDynamicAccent("#e5e7eb");
-  renderAll();
-  els.mainCanvas.scrollTo({ top: 0 });
+  goTo(change);
 }
+
+function openLibraryView(view, accent = "#e5e7eb") {
+  window.MonolithAudio?.play("tab");
+  const change = () => {
+    state.mainTab = "library";
+    state.libraryView = view;
+    state.selectedGameId = null;
+    updateDynamicAccent(accent);
+    renderAll();
+    els.mainCanvas.scrollTo({ top: 0 });
+  };
+  if (state.mainTab === "library" && state.libraryView === view) change();
+  else goTo(change);
+}
+
+const openLibraryHome = () => openLibraryView("home");
+const openLibraryHof = () => openLibraryView("hof", "#f59e0b");
 
 function openLibraryLists(listId = null) {
-  window.MonolithAudio?.play("tab");
-  state.mainTab = "library";
-  state.libraryView = "lists";
-  state.selectedGameId = null;
   if (listId) state.activeListId = listId;
-  updateDynamicAccent("#e5e7eb");
-  renderAll();
-  els.mainCanvas.scrollTo({ top: 0 });
-}
-
-function openLibraryHof() {
-  window.MonolithAudio?.play("tab");
-  state.mainTab = "library";
-  state.libraryView = "hof";
-  state.selectedGameId = null;
-  updateDynamicAccent("#f59e0b");
-  renderAll();
-  els.mainCanvas.scrollTo({ top: 0 });
+  openLibraryView("lists");
 }
 
 function openGamePage(gameId) {
   const game = getGameById(gameId);
   if (!game) return;
-  if (state.selectedGameId !== gameId || state.libraryView !== "game") {
-    window.MonolithAudio?.play("select");
-  }
-  state.mainTab = "library";
-  state.libraryView = "game";
-  state.selectedGameId = gameId;
-  updateDynamicAccent(game.accent);
+  const change = () => {
+    const fromOtherTab = state.mainTab !== "library";
+    state.mainTab = "library";
+    state.libraryView = "game";
+    state.selectedGameId = gameId;
+    updateDynamicAccent(game.accent);
 
-  // Update topbar & sidebar active states without jumping sidebar scroll!
-  syncChromeState();
-  els.sidebarTree.querySelectorAll(".sidebar-game-row").forEach((row) => {
-    row.classList.toggle("active", row.dataset.sidebarGame === gameId);
-  });
-  renderGamePage(game);
-  els.mainCanvas.scrollTo({ top: 0 });
+    // Update topbar & sidebar active states without jumping sidebar scroll!
+    syncChromeState();
+    if (fromOtherTab) renderSidebar();
+    els.sidebarTree.querySelectorAll(".sidebar-game-row").forEach((row) => {
+      row.classList.toggle("active", row.dataset.sidebarGame === gameId);
+    });
+    renderGamePage(getGameById(gameId) || game);
+    els.mainCanvas.scrollTo({ top: 0 });
+  };
+  if (state.mainTab === "library" && state.libraryView === "game" && state.selectedGameId === gameId) return change();
+  window.MonolithAudio?.play("select");
+  goTo(change);
 }
 
 // ==================== RENDERING ORCHESTRATION ====================
@@ -116,6 +121,10 @@ function renderMainCanvas() {
     }
     if (state.libraryView === "lists") {
       renderListsView();
+      return;
+    }
+    if (state.libraryView === "map" && nav.renderMap) {
+      nav.renderMap(); // only the 16-bit theme has a map
       return;
     }
     if (state.libraryView === "hof") {
@@ -209,6 +218,7 @@ Object.assign(nav, {
   openLibraryHome,
   openLibraryLists,
   openLibraryHof,
+  openLibraryView,
   openGamePage,
   renderAll,
   renderSidebar,
@@ -335,7 +345,10 @@ window.addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight") els.shotLightboxNext.click();
   } else if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
     e.preventDefault();
-    if (state.mainTab !== "library") openMainTab("library");
+    if (state.mainTab !== "library") {
+      state.mainTab = "library"; // at once, so the field exists to be focused
+      renderAll();
+    }
     els.sidebarSearchInput.focus();
   }
 });

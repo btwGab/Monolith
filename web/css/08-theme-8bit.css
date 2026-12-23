@@ -8,7 +8,8 @@
   src: url("/fonts/monolith-8bit.ttf") format("truetype");
 }
 
-:root:not([data-theme="8bit"]) .only-8bit { display: none; }
+:root:not([data-theme="8bit"]) .only-8bit:not(.only-16bit),
+:root:not([data-theme="8bit"], [data-theme="16bit"]) .only-8bit { display: none; }
 
 /* Preview card in the Appearance window: a small screen with a menu cursor */
 .theme-preview[data-preview="8bit"] {

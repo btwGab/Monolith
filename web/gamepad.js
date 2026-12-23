@@ -21,6 +21,10 @@
     ".session-diary-row",
     ".hof-card",
     ".empty8",
+    ".day16",
+    ".ped16",
+    ".map-enter16",
+    ".scenery16",
     ".mgr-game-cover",
     ".gp-drawer.open .btn",
     ".gp-drawer.open .pill-toggle",
@@ -103,8 +107,8 @@
       return currentFocus;
     }
     const root = getActiveScopeRoot();
-    // The 8-bit theme always has one item chosen: continue from it
-    const chosen = root.querySelector(".is-picked8");
+    // The console themes say where to start: the item already chosen or the main button
+    const chosen = root.querySelector(".is-picked8, .pad-first");
     if (chosen && chosen.matches(FOCUS_SELECTOR) && isVisible(chosen)) {
       setFocus(chosen);
       return chosen;
@@ -123,7 +127,14 @@
 
   const areaOf = (el) => el.closest(".modal-card, .gp-drawer, .topbar, .sidebar, .main-canvas");
 
+  /** A screen may use the controls itself (the 16-bit map and title screen). Returns true when it did. */
+  function takenByScreen(action) {
+    document.dispatchEvent(new CustomEvent("monolith:input"));
+    return Boolean(window.MonolithPad.intercept?.(action));
+  }
+
   function moveFocus(dir) {
+    if (takenByScreen(dir)) return;
     const cur = ensureInitialFocus();
     if (!cur) return;
     const list = getFocusableList();
@@ -172,9 +183,13 @@
     }
   }
 
-  // The 8-bit theme drives the same navigation from the keyboard
+  // The console themes drive the same navigation from the keyboard (js/arrow-keys.js)
   window.MonolithPad = {
+    intercept: null,
+    takes: takenByScreen,
     move: moveFocus,
+    focusFirst: ensureInitialFocus,
+    blur: clearFocusRing,
     current: () => (currentFocus && isVisible(currentFocus) ? currentFocus : null),
   };
 
@@ -229,6 +244,7 @@
   }
 
   function handleButtonDown(btnIdx) {
+    if (takenByScreen(btnIdx === 0 ? "ok" : "button")) return;
     // Lightbox left/right shortcut via LB/RB
     const lightbox = document.getElementById("shot-lightbox");
     const inLightbox = lightbox && !lightbox.classList.contains("hidden");

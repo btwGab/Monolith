@@ -16,9 +16,11 @@ export function pickRandomGame(onlyUnfinished = false) {
   const chosen = finalPool[Math.floor(Math.random() * finalPool.length)];
   const announce = () => showToast(`Jogo sorteado: ${chosen.title} (${chosen.consoleShortName})!`, "success");
   window.MonolithAudio?.play("play");
-  // A theme may run its own roulette first and announce the result at the end
-  if (!nav.rouletteEffects.some((start) => start(finalPool, chosen, announce))) announce();
-  nav.openGamePage(chosen.id);
+  // A theme may run its own roulette: "page" means it runs on the game page and announces the
+  // result at the end, "own" means it also takes care of where the chosen game shows up
+  const show = nav.rouletteEffects.reduce((done, start) => done || start(finalPool, chosen, announce), "");
+  if (!show) announce();
+  if (show !== "own") nav.openGamePage(chosen.id);
 }
 
 /* 16-bit theme: bars are made of whole blocks, so each chart picks a round value per block.

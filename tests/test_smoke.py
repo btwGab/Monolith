@@ -198,13 +198,15 @@ class MonolithBackendTests(unittest.TestCase):
         self.assertFalse(server.APP.library["settings"]["bootIntro"])
 
     def test_theme_and_tv_lines_settings(self):
-        self.h.post_json("/api/settings", {"theme": "16bit", "crtLines": True})
+        self.assertTrue(server.APP.library["settings"].get("titleScreen", True))
+        self.h.post_json("/api/settings", {"theme": "16bit", "crtLines": True, "titleScreen": False})
         self.assertEqual(self.h.last_status, 200)
         self.h.post_json("/api/settings", {"theme": "inexistente"})
         server.APP.refresh()
         settings = server.APP.library["settings"]
         self.assertEqual(settings["theme"], "16bit")
         self.assertTrue(settings["crtLines"])
+        self.assertFalse(settings["titleScreen"])
 
     def test_8bit_theme_and_colored_covers_settings(self):
         self.assertFalse(server.APP.library["settings"].get("pixelCoversColor", False))

@@ -438,6 +438,8 @@ export function syncAppearanceModalUI() {
   if (els.cover3dToggle) els.cover3dToggle.checked = s.cover3dEffect !== false;
   const crtToggle = document.getElementById("crt-lines-toggle");
   if (crtToggle) crtToggle.checked = s.crtLines === true;
+  const titleToggle = document.getElementById("title-screen-toggle");
+  if (titleToggle) titleToggle.checked = s.titleScreen !== false;
   const pixelToggle = document.getElementById("pixel-covers-toggle");
   if (pixelToggle) pixelToggle.checked = s.pixelCoversColor === true;
   const bootToggle = document.getElementById("boot-intro-toggle");
@@ -527,6 +529,10 @@ document.getElementById("pixel-covers-toggle")?.addEventListener("change", (e) =
 document.getElementById("crt-lines-toggle")?.addEventListener("change", (e) => {
   window.MonolithAudio?.play("toggle");
   updateAppearancePatch({ crtLines: Boolean(e.target.checked) });
+});
+document.getElementById("title-screen-toggle")?.addEventListener("change", (e) => {
+  window.MonolithAudio?.play("toggle");
+  updateAppearancePatch({ titleScreen: Boolean(e.target.checked) });
 });
 
 document.getElementById("boot-intro-toggle")?.addEventListener("change", (e) => {

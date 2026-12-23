@@ -3,6 +3,7 @@
    it watches the main canvas, draws every cover into a small <canvas> and describes the
    chosen item in the text box. The chosen item is the only thing on screen with real colors. */
 import { state, els, nav } from "./state.js";
+import { wireArrowKeys } from "./arrow-keys.js";
 import { formatHoursDetailed, formatIsoDateBr, formatRelativeTime, getCoverUrl, getGameById, getRecentGames } from "./api.js";
 
 const THEME = "8bit";
@@ -580,7 +581,7 @@ function startRoulette(pool, chosen, announce) {
     picks.push(options[Math.floor(Math.random() * options.length)]);
   }
   roulette = { chosen, picks, announce, started: false };
-  return true;
+  return "page";
 }
 
 function loadPicture(game, res) {
@@ -711,28 +712,6 @@ function onAppearanceChange() {
   if (isOn()) allCanvases().forEach(draw);
 }
 
-// ==================== KEYBOARD (THIS THEME ONLY): ARROWS, ENTER AND ESC ====================
-function onKey(e) {
-  if (!isOn() || e.ctrlKey || e.altKey || e.metaKey) return;
-  const pad = window.MonolithPad;
-  const typingIn = e.target.matches?.("textarea, select, input:not([type='checkbox'])");
-  const overlay = document.querySelector(".modal-backdrop:not(.hidden), .lightbox-backdrop:not(.hidden), .gp-drawer.open");
-  if (typingIn || !pad || !els.shotLightbox.classList.contains("hidden")) return;
-  const dir = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" }[e.key];
-  if (dir) {
-    e.preventDefault();
-    document.activeElement?.blur?.();
-    pad.move(dir);
-  } else if (e.key === "Enter" && pad.current()) {
-    e.preventDefault();
-    e.stopPropagation();
-    sound("select");
-    pad.current().click();
-  } else if (e.key === "Escape" && !overlay && !(state.mainTab === "library" && state.libraryView === "home")) {
-    nav.openLibraryHome();
-  }
-}
-
 export function initTheme8() {
   new MutationObserver(mount).observe(els.mainCanvas, { childList: true });
   const looks = new MutationObserver(onAppearanceChange);
@@ -741,7 +720,7 @@ export function initTheme8() {
   document.addEventListener("mouseover", onPoint);
   document.addEventListener("focusin", onPoint);
   document.addEventListener("monolith:focus", onPoint);
-  document.addEventListener("keydown", onKey, true);
+  wireArrowKeys(isOn);
   nav.launchEffects.push(battle);
   nav.rouletteEffects.push(startRoulette);
 }

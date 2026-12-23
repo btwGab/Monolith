@@ -1239,6 +1239,8 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             settings["bootIntro"] = bool(body["bootIntro"])
         if "crtLines" in body:
             settings["crtLines"] = bool(body["crtLines"])
+        if "titleScreen" in body:
+            settings["titleScreen"] = bool(body["titleScreen"])
         if "pixelCoversColor" in body:
             settings["pixelCoversColor"] = bool(body["pixelCoversColor"])
         APP.state["settings"] = settings

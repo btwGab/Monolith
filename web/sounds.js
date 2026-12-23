@@ -47,12 +47,100 @@
     medal: [[523, 0.09], [659, 0.09], [784, 0.09], [1047, 0.16], [784, 0.08], [1047, 0.3]],
   };
 
+  // The 16-bit theme: soft waves and noise through an echo, like the sound chips of the time
+  let echo = null;
+  function echoBus(c) {
+    if (!echo) {
+      echo = c.createGain();
+      const tame = c.createBiquadFilter();
+      const delay = c.createDelay(1);
+      const dull = c.createBiquadFilter();
+      const again = c.createGain();
+      const wet = c.createGain();
+      tame.type = dull.type = "lowpass";
+      tame.frequency.value = 5200;
+      dull.frequency.value = 2300;
+      delay.delayTime.value = 0.115;
+      again.gain.value = 0.36;
+      wet.gain.value = 0.34;
+      echo.connect(tame).connect(c.destination);
+      tame.connect(delay).connect(dull).connect(again).connect(delay);
+      dull.connect(wet).connect(c.destination);
+    }
+    echo.gain.value = masterVolume * 0.5;
+    return echo;
+  }
+
+  function note16(c, freq, at, len, gain = 0.5, type = "triangle", endFreq = 0) {
+    const t0 = c.currentTime + at;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t0 + len);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + len);
+    osc.connect(g).connect(echoBus(c));
+    osc.start(t0);
+    osc.stop(t0 + len + 0.02);
+  }
+
+  function noise16(c, len, gain, freq, q = 0.8) {
+    const buf = c.createBuffer(1, Math.floor(c.sampleRate * len), c.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length);
+    const src = c.createBufferSource();
+    const flt = c.createBiquadFilter();
+    const g = c.createGain();
+    src.buffer = buf;
+    flt.type = "bandpass";
+    flt.frequency.value = freq;
+    flt.Q.value = q;
+    g.gain.value = gain;
+    src.connect(flt).connect(g).connect(echoBus(c));
+    src.start();
+  }
+
+  // Each note: [frequency, start, length, gain, wave, end frequency]
+  const NOTES_16 = {
+    move: [[1046, 0, 0.07, 0.24]],
+    select: [[784, 0, 0.09, 0.4], [1175, 0.05, 0.18, 0.4]],
+    play: [[784, 0, 0.09, 0.4], [1175, 0.05, 0.18, 0.4]],
+    back: [[784, 0, 0.09, 0.35], [523, 0.05, 0.16, 0.35]],
+    tab: [[659, 0, 0.07, 0.35], [988, 0.04, 0.14, 0.35]],
+    toggle: [[880, 0, 0.06, 0.3], [660, 0.04, 0.1, 0.3]],
+    eject: [[330, 0, 0.12, 0.35, "square", 620]],
+    plug: [[130, 0, 0.14, 0.8, "triangle", 62], [1318, 0.09, 0.2, 0.22]],
+    blow: [],
+    jump: [[330, 0, 0.17, 0.35, "triangle", 880]],
+    gem: [[1318, 0, 0.07, 0.3], [1976, 0.06, 0.3, 0.3]],
+    tick: [[1568, 0, 0.03, 0.14, "square"]],
+    step: [[523, 0, 0.05, 0.2]],
+    start: [
+      [523, 0, 0.24, 0.42], [659, 0.07, 0.24, 0.42], [784, 0.14, 0.24, 0.42], [1046, 0.21, 0.24, 0.42],
+      [262, 0, 0.5, 0.4], [1318, 0.3, 0.6, 0.4], [392, 0.3, 0.6, 0.3],
+    ],
+    // A rising run and four chords, the last one held
+    chest: [
+      ...Array.from({ length: 12 }, (_, i) => [392 * 2 ** (i / 12), i * 0.055, 0.1, 0.24 + i * 0.012]),
+      ...[[131, 523, 659, 784], [147, 587, 740, 880], [165, 659, 831, 988], [196, 784, 988, 1318]].flatMap((chord, i) =>
+        chord.map((freq, voice) => [freq, 0.8 + [0, 0.16, 0.32, 0.5][i], i === 3 ? 1.3 : 0.17, voice ? 0.32 : 0.5])
+      ),
+    ],
+  };
+  const NOISES_16 = { eject: [0.07, 0.8, 900], plug: [0.09, 1.4, 420], blow: [0.42, 1.6, 1500, 0.4] };
+
   function play(kind = "select") {
     const c = ensureCtx();
     if (!c) return;
 
     try {
-      if (document.documentElement.dataset.theme === "8bit") {
+      const theme = document.documentElement.dataset.theme;
+      if (theme === "16bit") {
+        if (NOISES_16[kind]) noise16(c, ...NOISES_16[kind]);
+        for (const n of NOTES_16[kind] || []) note16(c, ...n);
+      } else if (theme === "8bit") {
         // The 8-bit theme has one voice: a square wave. Each note is [frequency, seconds]
         let delay = 0;
         for (const [freq, dur] of CHIP_NOTES[kind] || []) {
@@ -113,34 +201,6 @@
     } catch (_) {}
   }
 
-  // Cartridge sounds for the 16-bit theme (any profile except "off"): plastic clack and a blow
-  function cartridge(kind) {
-    const c = ensureCtx();
-    if (!c) return;
-    const spec = {
-      in: { dur: 0.09, filter: "lowpass", freq: 1500, gain: 0.42, decay: 4 },
-      out: { dur: 0.05, filter: "lowpass", freq: 3200, gain: 0.34, decay: 4 },
-      blow: { dur: 0.26, filter: "bandpass", freq: 900, gain: 0.2, decay: 1 },
-    }[kind];
-    if (!spec) return;
-    try {
-      const frames = Math.floor(c.sampleRate * spec.dur);
-      const buf = c.createBuffer(1, frames, c.sampleRate);
-      const ch = buf.getChannelData(0);
-      for (let i = 0; i < frames; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / frames) ** spec.decay;
-      const src = c.createBufferSource();
-      const flt = c.createBiquadFilter();
-      const g = c.createGain();
-      src.buffer = buf;
-      flt.type = spec.filter;
-      flt.frequency.value = spec.freq;
-      g.gain.value = spec.gain * masterVolume;
-      src.connect(flt).connect(g).connect(c.destination);
-      src.start();
-      if (kind === "in") tone(c, { type: "square", freq: 150, endFreq: 60, dur: 0.09, gain: 0.14 });
-    } catch (_) {}
-  }
-
   // Monolith boot chord: soft low swell + airy rising fifth/octave shimmer (respects "off")
   function playBoot() {
     const c = ensureCtx();
@@ -164,6 +224,5 @@
     },
     play,
     playBoot,
-    cartridge,
   };
 })();

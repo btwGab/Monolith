@@ -32,7 +32,7 @@ export const COLOR_CHOICES = [
 export const state = {
   library: null,
   mainTab: "library", // library | emulators | stats | manage
-  libraryView: "home", // home | lists | hof | game
+  libraryView: "home", // home | lists | hof | game | map (16-bit theme)
   selectedGameId: null,
   activeListId: null,
   statsSubTab: "overview", // overview | hof
@@ -182,4 +182,5 @@ export const els = {
 
 // Populated by main.js to break circular dependencies between views and modals
 // Themes add their own effects to the two lists; each one checks if its theme is on
+// Themes hook in here: launchEffects, rouletteEffects, transition, heroGame, renderMap
 export const nav = { launchEffects: [], rouletteEffects: [] };

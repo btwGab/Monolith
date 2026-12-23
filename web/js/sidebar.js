@@ -130,7 +130,7 @@ export function renderSidebar() {
                       const coverUrl = getCoverUrl(g);
                       const failed = state.coverLoadFailed.has(`${g.id}:${state.coverVersions[g.id] || g.coverVersion || 0}`);
                       return `
-                        <button class="sidebar-game-row ${isActive ? "active" : ""}" style="--item-accent:${g.accent};" data-sidebar-game="${g.id}" data-parent-group="${escapeHtml(grp.key)}" ${canDrag ? 'draggable="true"' : ""} title="${escapeHtml(g.title)}${canDrag ? " (arraste para reordenar)" : ""}">
+                        <button class="sidebar-game-row ${isActive ? "active" : ""} ${g.completed ? "is-done" : ""}" style="--item-accent:${g.accent};" data-sidebar-game="${g.id}" data-parent-group="${escapeHtml(grp.key)}" ${canDrag ? 'draggable="true"' : ""} title="${escapeHtml(g.title)}${canDrag ? " (arraste para reordenar)" : ""}">
                           <span class="sidebar-mini-thumb" style="--c-grad-1:${g.gradient?.[0] || g.accent}; --c-grad-2:${g.gradient?.[1] || "#181a20"};">
                             ${escapeHtml(g.consoleShortName.slice(0, 3))}
                             ${!failed ? `<img src="${coverUrl}" alt="" loading="lazy" onerror="this.remove()" />` : ""}

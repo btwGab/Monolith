@@ -7,7 +7,7 @@ import {
 } from "./api.js";
 
 // "Continuar jogando": the most recently played game, presented like the icon (poster + reflection)
-function renderContinueHero(game) {
+export function renderContinueHero(game) {
   const g1 = game.gradient?.[0] || game.accent || "#52555f";
   const g2 = game.gradient?.[1] || "#1c1e24";
   const isRunning = game.isRunning || state.runningGameIds.has(game.id);
@@ -50,6 +50,12 @@ function renderContinueHero(game) {
       </div>
     </section>
   `;
+}
+
+export function wireHeroPlay(root) {
+  root.querySelectorAll("[data-hero-play]").forEach((btn) => {
+    btn.addEventListener("click", () => launchGame(btn.dataset.heroPlay));
+  });
 }
 
 // ==================== LIBRARY HOME VIEW (CUSTOMIZABLE SHELVES) ====================
@@ -252,7 +258,7 @@ export function renderLibraryHomeView() {
     })
     .join("");
 
-  const heroGame = recentGames[0];
+  const heroGame = nav.heroGame?.() || recentGames[0]; // a theme may keep another game in the hero
   els.mainCanvas.innerHTML = `
     <div class="canvas-page home-page">
       ${heroGame ? renderContinueHero(heroGame) : ""}
@@ -263,9 +269,7 @@ export function renderLibraryHomeView() {
   nav.wireCommonActions(els.mainCanvas);
   wireHomeShelfCustomization();
 
-  els.mainCanvas.querySelectorAll("[data-hero-play]").forEach((btn) => {
-    btn.addEventListener("click", () => launchGame(btn.dataset.heroPlay));
-  });
+  wireHeroPlay(els.mainCanvas);
 
   els.mainCanvas.querySelectorAll("[data-filter-console]").forEach((btn) => {
     btn.addEventListener("click", () => {
