@@ -9,6 +9,7 @@ import { renderLibraryHomeView, renderListsView } from "./home.js";
 import { renderGamePage, loadGameScreenshots, closeShotLightbox, closeGameDrawer } from "./game-page.js";
 import { renderEmulatorsView, renderManageView } from "./emulators-manage.js";
 import { renderHallOfFameView, renderStatsView, openHofModal, closeHofModal } from "./stats.js";
+import { initTheme16 } from "./theme-16bit.js";
 import {
   openListPickerModal, closeListPickerModal, renderListPickerItems,
   openListEditorModal, closeListEditorModal,
@@ -352,4 +353,5 @@ setInterval(async () => {
   } catch (_) {}
 }, 4000);
 
+initTheme16();
 loadLibrary(false);

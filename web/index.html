@@ -11,6 +11,7 @@
     try {
       var bp = JSON.parse(localStorage.getItem("monolith.bootPrefs") || "{}");
       document.documentElement.dataset.boot = bp && bp.intro === false ? "off" : "on";
+      if (bp && bp.theme) document.documentElement.dataset.theme = bp.theme;
     } catch (e) {}
   </script>
 </head>
@@ -367,6 +368,10 @@
               <span class="theme-preview tp-retro"></span>
               <span class="theme-label">Retrô arcade</span>
             </button>
+            <button type="button" class="theme-card theme-card-wide" data-pick-theme="16bit">
+              <span class="theme-preview tp-16bit"><i></i><i></i><i></i></span>
+              <span class="theme-label">Cartucho 16-bit</span>
+            </button>
           </div>
         </div>
 
@@ -402,7 +407,17 @@
           </div>
         </div>
 
-        <div class="form-field">
+        <div class="form-field only-16bit">
+          <label class="appearance-check-row">
+            <input type="checkbox" id="crt-lines-toggle" />
+            <div>
+              <strong>Linhas de TV</strong>
+              <span>Listras finas sobre a tela, como numa televisão de tubo. Só no tema Cartucho 16-bit.</span>
+            </div>
+          </label>
+        </div>
+
+        <div class="form-field not-16bit">
           <label class="appearance-check-row">
             <input type="checkbox" id="cover-3d-toggle" checked />
             <div>

@@ -216,8 +216,8 @@ export function renderManageView() {
                       ${cGames
                         .map(
                           (g) => `
-                            <article class="mgr-game-tile">
-                              <div class="mgr-game-cover" data-open-game="${g.id}" title="Abrir página de ${escapeHtml(g.title)}">
+                            <article class="mgr-game-tile ${g.completed ? "is-completed" : ""}">
+                              <div class="mgr-game-cover" data-console="${escapeHtml(g.consoleShortName)}" data-open-game="${g.id}" title="Abrir página de ${escapeHtml(g.title)}">
                                 ${renderCoverInner(g, { showTopBadge: false })}
                               </div>
                               <div class="mgr-game-footer">

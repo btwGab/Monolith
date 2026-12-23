@@ -96,6 +96,34 @@
     } catch (_) {}
   }
 
+  // Cartridge sounds for the 16-bit theme (any profile except "off"): plastic clack and a blow
+  function cartridge(kind) {
+    const c = ensureCtx();
+    if (!c) return;
+    const spec = {
+      in: { dur: 0.09, filter: "lowpass", freq: 1500, gain: 0.42, decay: 4 },
+      out: { dur: 0.05, filter: "lowpass", freq: 3200, gain: 0.34, decay: 4 },
+      blow: { dur: 0.26, filter: "bandpass", freq: 900, gain: 0.2, decay: 1 },
+    }[kind];
+    if (!spec) return;
+    try {
+      const frames = Math.floor(c.sampleRate * spec.dur);
+      const buf = c.createBuffer(1, frames, c.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < frames; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / frames) ** spec.decay;
+      const src = c.createBufferSource();
+      const flt = c.createBiquadFilter();
+      const g = c.createGain();
+      src.buffer = buf;
+      flt.type = spec.filter;
+      flt.frequency.value = spec.freq;
+      g.gain.value = spec.gain * masterVolume;
+      src.connect(flt).connect(g).connect(c.destination);
+      src.start();
+      if (kind === "in") tone(c, { type: "square", freq: 150, endFreq: 60, dur: 0.09, gain: 0.14 });
+    } catch (_) {}
+  }
+
   // Monolith boot chord: soft low swell + airy rising fifth/octave shimmer (respects "off")
   function playBoot() {
     const c = ensureCtx();
@@ -119,5 +147,6 @@
     },
     play,
     playBoot,
+    cartridge,
   };
 })();

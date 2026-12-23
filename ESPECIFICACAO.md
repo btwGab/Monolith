@@ -63,7 +63,7 @@ flowchart LR
 
 ### 3.1 Grafo de Dependências (Sem Ciclos)
 - **Backend Python**: `presets / covers / saves_media` → `storage` → `scanner` → `installer` → `server` → `launch.pyw`.
-- **Frontend ES Modules (zero build step)**: `icons.js / sounds.js / boot.js` → `js/state.js` → `js/api.js` → módulos de tela (`sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`) → `js/main.js` (orquestrador + registro `nav.*` para evitar importações circulares).
+- **Frontend ES Modules (zero build step)**: `icons.js / sounds.js / boot.js` → `js/state.js` → `js/api.js` → módulos de tela (`sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`) e `theme-16bit.js` → `js/main.js` (orquestrador + registro `nav.*` para evitar importações circulares).
 - **CSS em Cascata Ordenada**: `web/styles.css` importa os 6 módulos em `web/css/` na ordem exata de cascata; o `server.py` envia `Cache-Control: no-store` para `.html`, `.js`, `.css` e `.svg` (eliminando query strings `?v=` manuais).
 
 ### 3.2 Ciclo de Vida da Execução
@@ -104,25 +104,28 @@ flowchart LR
 | `presets.py` | Catálogo de 14 presets prontos de consoles adicionais e detecção automática por extensão / manifesto / Title ID |
 | `file_picker.py` | Processo isolado para seletores nativos do Windows (arquivos, imagens, pastas) |
 | `tests/test_metadata_bios.py` | Testes offline da escolha de artigo (títulos, tipo de item, ano, gêneros, falha de rede) e da checagem de BIOS em pastas temporárias |
-| `tests/test_smoke.py` | Suíte automatizada `unittest` com 13 testes (backend, backups máx. 3, screenshots, Hall da Fama, bloqueio de requisições de outros sites, integridade de ES Modules/CSS/SVG, zero emojis e portabilidade) |
+| `tests/test_smoke.py` | Suíte automatizada `unittest` com 16 testes (backend, temas, backups máx. 3, screenshots, Hall da Fama, bloqueio de requisições de outros sites, integridade de ES Modules/CSS/SVG, zero emojis e portabilidade) |
 | `assets/` | Ícone oficial: `monolith.svg` (vetor mestre), `monolith.png` (512 px) e `monolith.ico` (16 a 256 px, usado pelo atalho), todos gerados por `tools/render_icons.py` |
 | `tools/render_icons.py` | Ferramenta de desenvolvimento (não usada pelo app) onde fica a geometria do ícone (`build_svg`, `FACET_HALF_WIDTH`): gera `assets/monolith.svg`, `monolith.png`, `monolith.ico`, `web/favicon.ico`, `web/icon.png` e `web/favicon.svg`; `--preview` gera só uma folha de prévia. Requer Chrome/Edge e Pillow |
+| `tools/render_pixel_font.py` | Ferramenta de desenvolvimento (não usada pelo app): desenha a fonte pixel própria do tema Cartucho 16-bit, com acentos do português, e grava `web/fonts/`. Só biblioteca padrão |
 
 #### Frontend Web (`Launcher/web/`)
 | Arquivo | Responsabilidade |
 | :--- | :--- |
 | `index.html` | Shell principal, overlay da intro de boot, barra superior, sidebar, modais e lightbox |
-| `styles.css` | Ponto de entrada CSS que importa os 6 módulos ordenados em `web/css/` |
+| `styles.css` | Ponto de entrada CSS que importa os 7 módulos ordenados em `web/css/` |
 | `css/01-base-shell.css` | Tokens, 4 temas (`graphite`, `oled`, `steam`, `retro`), densidade de cards, topbar, sidebar e botões |
 | `css/02-game-page.css` | Hero da Página do Jogo, galeria de screenshots/lightbox, painel de saves, HUD do controle e modal de Aparência |
 | `css/03-library-lists.css` | Prateleiras da Home, cards de capa e tela Minhas Listas |
 | `css/04-emulators-manage.css` | Abas Emuladores e Gerenciar, controles de capa e estados vazios |
 | `css/05-modals-effects.css` | Modais gerais, toasts e motor visual do efeito 3D holográfico nas capas |
 | `css/06-stats-hof-boot.css` | Estatísticas + Diário 3DS, Hall da Fama, ícones SVG e animação da Intro de Boot |
+| `css/07-theme-16bit.css` | Tema **Cartucho 16-bit** completo, todo dentro de `:root[data-theme="16bit"]` (CSS aninhado); fora desse bloco ficam só a fonte, o cartão do tema em Aparência e o que os outros temas escondem (`.only-16bit`, `.stats-key`, `.top-game-blocks`) |
+| `fonts/` | `monolith-pixel-400.ttf` e `monolith-pixel-700.ttf`, fonte própria gerada por `tools/render_pixel_font.py` |
 | `icons.js` | Biblioteca própria de 31 ícones vetoriais geométricos em SVG (zero emojis) + `LEGACY_ICON_MAP`, que converte emojis/símbolos antigos salvos em `state.json` para as chaves vetoriais |
 | `assets/` | Emblemas vetoriais dedicados (`emblem-trophy.svg`, `emblem-gamepad.svg`) |
 | `favicon.ico`, `favicon.svg`, `icon.png` | Ícones da janela/aba do aplicativo, gerados por `tools/render_icons.py`; o `favicon.svg` (variante com a face de luz mais larga para 16 a 32 px) também é o ícone da barra superior |
-| `sounds.js` | Sintetizador Web Audio API sem arquivos MP3 externos (perfis `Switch`, `PS5`, `Desligado` + acorde de boot) |
+| `sounds.js` | Sintetizador Web Audio API sem arquivos MP3 externos (perfis `Switch`, `PS5`, `Desligado` + acorde de boot) e os sons de cartucho (`cartridge("in" / "out" / "blow")`) |
 | `boot.js` | Sequência da intro de abertura (~2,5s + fade 0,56s; a animação em si fica em `css/06-stats-hof-boot.css`), acorde sincronizado com o acendimento da face de luz, cache instantâneo em `localStorage` e pulo por clique/tecla |
 | `gamepad.js` | Navegação espacial 2D via Web Gamepad API com HUD discreto e atalhos de controle |
 | `js/state.js` | Estado compartilhado (`state`), referências DOM (`els`), helpers de ícones e registro `nav` |
@@ -132,6 +135,7 @@ flowchart LR
 | `js/game-page.js` | Página do Jogo completa (sinopse, notas, avaliação, capas, galeria/lightbox de prints e painel de saves) |
 | `js/emulators-manage.js` | Abas Emuladores e Gerenciar Biblioteca (adicionar/remover jogos e consoles) |
 | `js/stats.js` | Estatísticas, Diário estilo *3DS Activity Log*, Hall da Fama, sorteador de jogos e modal de zeramento |
+| `js/theme-16bit.js` | Comportamento do tema Cartucho 16-bit: console com slot no Início e na página do jogo, troca de cartuchos, sopro ao jogar, roleta do sorteio e cor do rótulo tirada da borda da capa. Parado nos outros temas |
 | `js/modals.js` | Modais de List Picker, Editor de Listas, Integrar Emulador, Criar Console e Aparência |
 | `js/main.js` | Ponto de entrada (`<script type="module">`), navegação entre abas, tilt 3D, atalhos globais e heartbeat |
 
@@ -180,11 +184,12 @@ Preferências em `settings` (com valores padrão):
 | `fullscreen` | `defaultFullscreen` do config (`true`) | Iniciar jogos em tela cheia |
 | `autoFetchCovers` | `true` | Buscar capas automaticamente |
 | `autoBackupSaves` | `true` | Backup automático de saves ao fechar o jogo |
-| `theme` | `graphite` | `graphite`, `oled`, `steam` ou `retro` |
+| `theme` | `graphite` | `graphite`, `oled`, `steam`, `retro` ou `16bit` |
 | `cardSize` | `md` | Tamanho dos cards: `sm` (P), `md` (M) ou `lg` (G) |
 | `uiSound` | `switch` | Perfil de som: `switch`, `ps5` ou `off` |
 | `uiSoundVolume` | `0.45` | Volume dos sons (ajustável de 5% a 100%) |
-| `cover3dEffect` | `true` | Efeito 3D e brilho holográfico nas capas |
+| `cover3dEffect` | `true` | Efeito 3D e brilho holográfico nas capas (sem efeito no tema `16bit`) |
+| `crtLines` | `false` | Linhas de TV sobre a tela (só no tema `16bit`) |
 | `bootIntro` | `true` | Exibir a intro de abertura |
 
 ---
@@ -302,7 +307,7 @@ Busca em cascata com cache local, travas por jogo (`COVER_FETCH_LOCKS`) para evi
 - **Zero emojis na interface**: todos os indicadores, botões, títulos e ícones de listas utilizam um pacote próprio de **31 ícones vetoriais SVG** (`web/icons.js`) com traço uniforme (`stroke-width: 2`, cantos arredondados) que herdam `currentColor` e se adaptam a todos os temas, complementados por dois emblemas geométricos dedicados (`emblem-trophy.svg` em obsidiana/ouro metálico e `emblem-gamepad.svg` prismático).
 
 ### 6.2 Paleta e Temas (`styles.css`)
-O usuário pode alternar em tempo real entre 4 temas visuais e 3 escalas de cards (`P`, `M`, `G`):
+O usuário pode alternar em tempo real entre 5 temas visuais e 3 escalas de cards (`P`, `M`, `G`):
 
 | Tema | Chave | Característica Visual |
 | :--- | :--- | :--- |
@@ -310,6 +315,18 @@ O usuário pode alternar em tempo real entre 4 temas visuais e 3 escalas de card
 | **OLED Preto Puro** | `oled` | Preto absoluto `#000000` com superfícies `#0b0b0d` e bordas sutis para máximo contraste |
 | **Azul Steam** | `steam` | Paleta clássica azul-petróleo (`#1b2838` / `#141c27`) com brilho superior azul-celeste |
 | **Retrô Arcade** | `retro` | Roxo profundo (`#15101f` / `#0e0a16`) com acentos sutis em magenta e violeta |
+| **Cartucho 16-bit** | `16bit` | Console de 16 bits: carcaça de plástico claro, área escura, botões roxos moldados, fonte pixel e capas em cartuchos (dourados nos jogos zerados) |
+
+#### Tema Cartucho 16-bit
+É o único tema que muda a forma das telas, e não só as cores. As regras de 6.1 e 6.3 (aresta de luz, interface monocromática, JOGAR verde) valem para os outros quatro.
+- **Console no topo**: o destaque do Início e o topo da página do jogo viram um console, com o cartucho do jogo no slot, uma luz de estado (*Cartucho pronto*, *Trocando cartucho*, *Soprando cartucho*, *Sorteando jogo*, *Jogando*) e os botões sobre o plástico. Com o jogo aberto, o cartucho fica afundado e a luz acesa.
+- **Trocar de jogo**: o cartucho antigo salta e o novo voa da capa clicada até o slot (cerca de 0,75 s). Uma troca nova interrompe a anterior sem deixar restos.
+- **JOGAR**: o cartucho sai, leva dois sopros e volta para o slot (cerca de 1 s), em paralelo à abertura do emulador, sem atrasá-la.
+- **Sortear jogo**: vários cartuchos passam pelo slot antes de parar no sorteado.
+- **Cartuchos**: corpo em CSS sobre as capas já existentes; o rótulo quadrado continua a cor da borda da arte. Jogo zerado tem cartucho dourado em todas as telas e pisca ao virar dourado; o Hall da Fama é uma estante.
+- **Estatísticas**: barras feitas de blocos inteiros, com legenda de quanto vale cada bloco.
+- **Controle**: os comandos ficam numa barra no rodapé, com A, B, X e Y coloridos, só quando há controle.
+- **Limites**: a fonte pixel só é usada em múltiplos de 8px, e textos longos continuam em Segoe UI. Com *movimento reduzido* no Windows, não há animações. O tema não usa logos nem nomes de marcas.
 
 ### 6.3 Cor Semântica e Microinterações
 - **Ação Primária (Jogar)**: verde vibrante (`#22c55e → #16a34a`) reservado ao botão **JOGAR** e ao estado "jogando agora" (ponto pulsante, selo `JOGANDO`). É a única cor forte da interface além das capas; ações como abrir emulador, sortear jogo, backup e salvar usam botões neutros.
@@ -384,6 +401,8 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 | Nova rota da API | `server.py` (`do_GET` ou o dicionário `routes` em `do_POST`) e `web/js/api.js` (`apiGet` / `apiPost`) |
 | Regras de acesso à API (origem, host, Content-Type) | `server.py` (`_request_rejection`, `_allowed_hosts`) |
 | Tokens visuais (cores, superfícies, aresta de luz, fonte de títulos) | `web/css/01-base-shell.css` (`:root`: `--surface`, `--surface-2`, `--hair`, `--seam`, `--seam-h`, `--font-display`; temas em `:root[data-theme=...]`) |
+| Tema Cartucho 16-bit | Visual em `web/css/07-theme-16bit.css`; animações em `web/js/theme-16bit.js`; letras em `tools/render_pixel_font.py`. O console é encaixado em `.home-hero` / `.gp-hero`: ao mudar essas estruturas, conferir também neste tema |
+| Novo tema | `server.py` (`handle_settings`), cartão em `web/index.html` (`data-pick-theme`), CSS em `:root[data-theme=...]` |
 | Destaque "Continuar jogando" do Início | `web/js/home.js` (`renderContinueHero`) e `web/css/03-library-lists.css` (seção *HOME: "CONTINUAR JOGANDO" HERO*) |
 | Gaveta "Editar" da página do jogo | `web/js/game-page.js` (`setGameDrawerOpen` / `closeGameDrawer`, IDs `gp-drawer*`), `web/css/02-game-page.css`, `web/js/main.js` (`Esc`) e `web/gamepad.js` (botão `B` e foco) |
 
@@ -394,13 +413,13 @@ A partir da raiz do projeto, execute:
 python -m unittest discover -s Launcher/tests -v
 ```
 
-A suíte (26 testes) executa em ~2 segundos em diretórios temporários isolados (sem tocar seus dados reais) e valida:
-- Gravação de sessões, tempo de jogo, Hall da Fama e preferências (`bootIntro`, `cover3dEffect`).
+A suíte (29 testes) executa em ~2 segundos em diretórios temporários isolados (sem tocar seus dados reais) e valida:
+- Gravação de sessões, tempo de jogo, Hall da Fama e preferências (`bootIntro`, `cover3dEffect`, `theme`, `crtLines`), e todo tema de Aparência aceito pelo servidor.
 - Persistência de listas com chaves de ícones vetoriais.
 - Upload/banner/exclusão de screenshots por console (`Arquivos/<Console>/Screenshots/<Jogo>/`).
 - Backups por console com limite automático de **3 arquivos**, restauração e exclusão.
 - Rota de encerramento do servidor (`/api/shutdown`).
 - Bloqueio de requisições de outros sites: `Origin` externo ou `null`, porta errada, `Host` falso, `Sec-Fetch-Site: cross-site` e `Content-Type` diferente de JSON recebem `403` sem alterar `config.json` nem desligar o servidor; requisições da própria janela continuam aceitas.
 - Escolha do artigo da Wikipédia sem rede (títulos de ROM, séries descartadas, ano mais antigo, gêneros, falha de conexão não apaga dados) e checagem de BIOS do DuckStation, PCSX2 e da família yuzu em pastas temporárias, incluindo a cópia.
-- MIME types corretos para `.svg` e `.js`, integridade de HTML/SVG/CSS, validação cruzada de `import`/`export` dos ES Modules em `web/js/`, ausência total de emojis pictóricos e ausência de caminhos pessoais fixos.
+- MIME types corretos para `.svg`, `.js` e `.ttf`, arquivos citados no CSS existentes, integridade de HTML/SVG/CSS, validação cruzada de `import`/`export` dos ES Modules em `web/js/`, ausência total de emojis pictóricos e ausência de caminhos pessoais fixos.
 

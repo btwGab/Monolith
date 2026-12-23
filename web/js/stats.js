@@ -14,10 +14,21 @@ export function pickRandomGame(onlyUnfinished = false) {
     return;
   }
   const chosen = finalPool[Math.floor(Math.random() * finalPool.length)];
+  const announce = () => showToast(`Jogo sorteado: ${chosen.title} (${chosen.consoleShortName})!`, "success");
   window.MonolithAudio?.play("play");
-  showToast(`Jogo sorteado: ${chosen.title} (${chosen.consoleShortName})!`, "success");
+  // The 16-bit theme runs its cartridge roulette first and announces the result at the end
+  if (!nav.startCartridgeRoulette?.(finalPool, chosen, announce)) announce();
   nav.openGamePage(chosen.id);
 }
+
+/* 16-bit theme: bars are made of whole blocks, so each chart picks a round value per block.
+   Other themes ignore --blocks and hide the ".stats-key" line. */
+const BLOCK_UNITS = [60, 300, 600, 900, 1800, 3600, 7200, 18000, 36000, 72000, 180000, 360000];
+function blockUnit(maxSec, maxBlocks) {
+  return BLOCK_UNITS.find((u) => maxSec / u <= maxBlocks) || Math.ceil(maxSec / maxBlocks);
+}
+const blockCount = (sec, unit) => (sec > 0 ? Math.max(1, Math.round(sec / unit)) : 0);
+const blockKeyHtml = (unit) => `<div class="stats-key"><i aria-hidden="true"></i>Cada bloco vale ${escapeHtml(formatHoursDetailed(unit))}</div>`;
 
 export function renderHallOfFameSectionHtml() {
   const completedGames = (state.library?.games || [])
@@ -60,7 +71,7 @@ export function renderHallOfFameSectionHtml() {
                 const stars = g.rating > 0 ? renderStarsSvg(g.rating) : "";
                 return `
                   <article class="hof-card tilt-3d-stage" data-open-game="${g.id}" tabindex="0">
-                    <div class="hof-poster tilt-3d-card" data-tilt-3d="14" style="--c-grad-1:${g.gradient?.[0] || g.accent}; --c-grad-2:${g.gradient?.[1] || "#14161c"};">
+                    <div class="hof-poster tilt-3d-card" data-tilt-3d="14" data-console="${escapeHtml(g.consoleShortName)}" style="--c-grad-1:${g.gradient?.[0] || g.accent}; --c-grad-2:${g.gradient?.[1] || "#14161c"};">
                       ${!failed ? `<img src="${coverUrl}" alt="${escapeHtml(g.title)}" loading="lazy" onerror="this.remove()" />` : ""}
                       <div class="tilt-3d-glare" aria-hidden="true"></div>
                     </div>
@@ -196,6 +207,10 @@ export function renderStatsView() {
   const maxWeekdaySec = Math.max(60, ...weekdayTotals);
   const peakWeekdayIdx = weekdayTotals.reduce((best, val, idx, arr) => (val > arr[best] ? idx : best), 0);
   const rangeTotalSec = dayBuckets.reduce((a, b) => a + b.sec, 0);
+  const dayUnit = blockUnit(maxDaySec, 10);
+  const weekUnit = blockUnit(maxWeekdaySec, 8);
+  const gameUnit = blockUnit(topGames[0]?.playtimeSeconds || 60, 24);
+  const consoleUnit = blockUnit(maxConsoleSec, 24);
 
   const overviewHtml = `
     <section class="stats-kpi-grid">
@@ -237,6 +252,7 @@ export function renderStatsView() {
           </div>
         </div>
 
+        ${blockKeyHtml(dayUnit)}
         <div class="activity-chart-stage">
           ${dayBuckets
             .map((b, idx) => {
@@ -245,7 +261,7 @@ export function renderStatsView() {
               return `
                 <div class="activity-bar-col ${b.isToday ? "today" : ""}" title="${b.label}: ${formatHoursDetailed(b.sec)} (${b.count} sessão/ões)">
                   <div class="activity-bar-track">
-                    <div class="activity-bar-fill ${b.sec === 0 ? "zero" : ""}" style="height:${pct}%;"></div>
+                    <div class="activity-bar-fill ${b.sec === 0 ? "zero" : ""}" style="height:${pct}%; --blocks:${blockCount(b.sec, dayUnit)};"></div>
                   </div>
                   <span class="activity-bar-label">${showLbl ? (rangeDays <= 14 ? b.label : b.shortDay) : ""}</span>
                 </div>
@@ -264,6 +280,7 @@ export function renderStatsView() {
             </div>
           </div>
         </div>
+        ${blockKeyHtml(weekUnit)}
         <div class="weekday-bars">
           ${weekdayNames
             .map((name, idx) => {
@@ -273,7 +290,7 @@ export function renderStatsView() {
               return `
                 <div class="weekday-col" title="${name}: ${formatHoursDetailed(val)}">
                   <div class="weekday-track">
-                    <div class="weekday-fill ${val === 0 ? "zero" : isPeak ? "peak" : ""}" style="height:${pct}%;"></div>
+                    <div class="weekday-fill ${val === 0 ? "zero" : isPeak ? "peak" : ""}" style="height:${pct}%; --blocks:${blockCount(val, weekUnit)};"></div>
                   </div>
                   <span class="weekday-lbl ${isPeak ? "peak" : ""}">${name}</span>
                 </div>
@@ -292,14 +309,14 @@ export function renderStatsView() {
         </div>
         ${
           topGames.length > 0
-            ? `<div class="top-games-list">
+            ? `${blockKeyHtml(gameUnit)}<div class="top-games-list">
                 ${topGames
                   .map((g, idx) => {
                     const coverUrl = getCoverUrl(g);
                     const failed = state.coverLoadFailed.has(`${g.id}:${state.coverVersions[g.id] || g.coverVersion || 0}`);
                     const rankCls = idx === 0 ? "top1" : idx === 1 ? "top2" : idx === 2 ? "top3" : "";
                     return `
-                      <div class="top-game-row" data-open-game="${g.id}">
+                      <div class="top-game-row ${g.completed ? "is-completed" : ""}" data-open-game="${g.id}">
                         <span class="top-game-rank ${rankCls}">#${idx + 1}</span>
                         <span class="top-game-thumb" style="--c-grad-1:${g.gradient?.[0] || g.accent}; --c-grad-2:${g.gradient?.[1] || "#14161c"};">
                           ${!failed ? `<img src="${coverUrl}" alt="" loading="lazy" onerror="this.remove()" />` : escapeHtml(g.consoleShortName.slice(0, 3))}
@@ -307,6 +324,7 @@ export function renderStatsView() {
                         <div class="top-game-info">
                           <div class="top-game-title">${escapeHtml(g.title)} ${g.completed ? uiIcon("trophy-filled", "ui-icon-xs ui-icon-gold") : ""}</div>
                           <div class="top-game-sub">${escapeHtml(g.consoleName)}${g.rating > 0 ? ` • ${uiIcon("star-filled", "ui-icon-xs ui-icon-gold")} ${g.rating}` : ""}</div>
+                          <div class="top-game-blocks" style="--blocks:${blockCount(g.playtimeSeconds, gameUnit)};"></div>
                         </div>
                         <span class="top-game-hours">${escapeHtml(formatHoursDetailed(g.playtimeSeconds))}</span>
                       </div>
@@ -322,6 +340,7 @@ export function renderStatsView() {
         <div class="stats-panel-header">
           <h3 class="stats-panel-title">${uiIcon("gamepad", "ui-icon-sm")} Tempo por console</h3>
         </div>
+        ${blockKeyHtml(consoleUnit)}
         <div class="console-stat-list">
           ${consoleTotals
             .map((c) => {
@@ -337,7 +356,7 @@ export function renderStatsView() {
                     <span class="console-stat-meta">${escapeHtml(formatHoursDetailed(c.totalSec))} ${pct > 0 ? `(${pct}%)` : ""} • ${c.gamesCount} jogo(s)</span>
                   </div>
                   <div class="console-stat-bar">
-                    <div class="console-stat-bar-fill" style="width:${barW}%; background:${c.accent};"></div>
+                    <div class="console-stat-bar-fill" style="width:${barW}%; background:${c.accent}; --blocks:${blockCount(c.totalSec, consoleUnit)};"></div>
                   </div>
                 </div>
               `;

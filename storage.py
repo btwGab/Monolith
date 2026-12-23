@@ -421,6 +421,7 @@ def default_state(config: dict) -> dict:
             "uiSoundVolume": 0.45,
             "cover3dEffect": True,
             "bootIntro": True,
+            "crtLines": False,
         },
         "coverMisses": {},
         "coverEngineVersion": covers.COVER_ENGINE_VERSION,

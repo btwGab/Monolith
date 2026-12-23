@@ -119,8 +119,9 @@ export function applyAppearanceSettings(settings = {}) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.cardSize = cardSize;
   document.body.dataset.cover3d = cover3d ? "on" : "off";
+  document.body.dataset.crt = settings.crtLines === true ? "on" : "off";
   window.MonolithAudio?.configure(uiSound, vol);
-  window.MonolithBoot?.savePrefs({ intro: settings.bootIntro !== false, sound: uiSound, vol });
+  window.MonolithBoot?.savePrefs({ intro: settings.bootIntro !== false, sound: uiSound, vol, theme });
 }
 
 // ==================== DATA LOADING & ACTIONS ====================
@@ -168,6 +169,7 @@ export async function launchGame(gameId, fullscreenOverride = null) {
   }
   try {
     window.MonolithAudio?.play("play");
+    nav.onGameLaunch?.(game);
     const payload = { gameId };
     if (fullscreenOverride !== null) payload.fullscreen = fullscreenOverride;
     const res = await apiPost("/api/launch/game", payload);
@@ -341,8 +343,8 @@ export function createGameCardHtml(game, { isRecent = false, removeFromListId = 
   const subRight = isRecent ? formatRelativeTime(game.lastPlayed) : game.playtimeSeconds >= 60 ? pt : "";
 
   return `
-    <article class="game-card tilt-3d-stage" style="--card-accent:${game.accent};" data-open-game="${game.id}" tabindex="0">
-      <div class="card-cover-wrap tilt-3d-card" data-tilt-3d="10">
+    <article class="game-card tilt-3d-stage ${game.completed ? "is-completed" : ""}" style="--card-accent:${game.accent};" data-open-game="${game.id}" tabindex="0">
+      <div class="card-cover-wrap tilt-3d-card" data-tilt-3d="10" data-console="${escapeHtml(game.consoleShortName)}">
         ${renderCoverInner(game, { showTopBadge: false })}
         <div class="tilt-3d-glare" aria-hidden="true"></div>
         ${game.needsEmulator ? `<span class="card-pending-badge">Emulador pendente</span>` : game.rating > 0 ? `<span class="card-rating-badge">${uiIcon("star-filled", "ui-icon-xs")} ${game.rating}</span>` : ""}

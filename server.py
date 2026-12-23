@@ -17,6 +17,7 @@ from pathlib import Path
 
 mimetypes.add_type("image/svg+xml", ".svg")
 mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("font/ttf", ".ttf")
 
 LAUNCHER_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(LAUNCHER_DIR))
@@ -1220,7 +1221,7 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             settings["autoFetchCovers"] = bool(body["autoFetchCovers"])
         if "autoBackupSaves" in body:
             settings["autoBackupSaves"] = bool(body["autoBackupSaves"])
-        if "theme" in body and body["theme"] in ("graphite", "oled", "steam", "retro"):
+        if "theme" in body and body["theme"] in ("graphite", "oled", "steam", "retro", "16bit"):
             settings["theme"] = body["theme"]
         if "cardSize" in body and body["cardSize"] in ("sm", "md", "lg"):
             settings["cardSize"] = body["cardSize"]
@@ -1235,6 +1236,8 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             settings["cover3dEffect"] = bool(body["cover3dEffect"])
         if "bootIntro" in body:
             settings["bootIntro"] = bool(body["bootIntro"])
+        if "crtLines" in body:
+            settings["crtLines"] = bool(body["crtLines"])
         APP.state["settings"] = settings
         save_state(APP.state)
         self.send_json({"ok": True, "settings": settings})

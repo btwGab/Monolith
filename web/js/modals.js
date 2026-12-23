@@ -398,6 +398,8 @@ export function syncAppearanceModalUI() {
   if (els.soundVolumeValue) els.soundVolumeValue.textContent = `${vol}%`;
   if (els.soundVolumeField) els.soundVolumeField.classList.toggle("hidden", uiSound === "off");
   if (els.cover3dToggle) els.cover3dToggle.checked = s.cover3dEffect !== false;
+  const crtToggle = document.getElementById("crt-lines-toggle");
+  if (crtToggle) crtToggle.checked = s.crtLines === true;
   const bootToggle = document.getElementById("boot-intro-toggle");
   if (bootToggle) bootToggle.checked = s.bootIntro !== false;
 }
@@ -470,6 +472,11 @@ els.soundTestBtn?.addEventListener("click", () => {
 els.cover3dToggle?.addEventListener("change", () => {
   window.MonolithAudio?.play("toggle");
   updateAppearancePatch({ cover3dEffect: Boolean(els.cover3dToggle.checked) });
+});
+
+document.getElementById("crt-lines-toggle")?.addEventListener("change", (e) => {
+  window.MonolithAudio?.play("toggle");
+  updateAppearancePatch({ crtLines: Boolean(e.target.checked) });
 });
 
 document.getElementById("boot-intro-toggle")?.addEventListener("change", (e) => {

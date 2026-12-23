@@ -196,6 +196,23 @@ class MonolithBackendTests(unittest.TestCase):
         self.assertFalse(server.APP.library["settings"]["cover3dEffect"])
         self.assertFalse(server.APP.library["settings"]["bootIntro"])
 
+    def test_theme_and_tv_lines_settings(self):
+        self.h.post_json("/api/settings", {"theme": "16bit", "crtLines": True})
+        self.assertEqual(self.h.last_status, 200)
+        self.h.post_json("/api/settings", {"theme": "inexistente"})
+        server.APP.refresh()
+        settings = server.APP.library["settings"]
+        self.assertEqual(settings["theme"], "16bit")
+        self.assertTrue(settings["crtLines"])
+
+    def test_every_theme_card_is_accepted_by_the_server(self):
+        html = (LAUNCHER_DIR / "web" / "index.html").read_text(encoding="utf-8")
+        themes = re.findall(r'data-pick-theme="([^"]+)"', html)
+        self.assertGreaterEqual(len(themes), 5)
+        for theme in themes:
+            self.h.post_json("/api/settings", {"theme": theme})
+            self.assertEqual(server.APP.state["settings"]["theme"], theme)
+
     def test_lists_preserve_vector_icon_keys(self):
         self.h.post_json("/api/lists/create", {"name": "Classicos", "icon": "trophy", "color": "#f59e0b"})
         self.assertEqual(self.h.last_status, 200)
@@ -366,6 +383,13 @@ class MonolithStaticAndPortabilityTests(unittest.TestCase):
         for cf in css_files:
             nc = re.sub(r"/\*.*?\*/", "", cf.read_text(encoding="utf-8"), flags=re.S)
             self.assertEqual(nc.count("{"), nc.count("}"), f"Unbalanced CSS braces in {cf.name}")
+
+    def test_css_references_exist_and_fonts_have_mime(self):
+        web = LAUNCHER_DIR / "web"
+        for cf in [web / "styles.css", *sorted((web / "css").glob("*.css"))]:
+            for ref in re.findall(r'url\("(/[^")]+)"\)', cf.read_text(encoding="utf-8")):
+                self.assertTrue((web / ref.lstrip("/")).is_file(), f"{cf.name} references missing {ref}")
+        self.assertEqual(mimetypes.guess_type("pixel.ttf")[0], "font/ttf")
 
     def test_zero_pictorial_emojis_in_ui_and_docs(self):
         emoji_rx = re.compile(r"[\U0001F300-\U0001FAFF\u26A0\u2699\u270F\uFE0F\u23F0-\u23FF]+")
