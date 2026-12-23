@@ -1,6 +1,7 @@
 /* Native Web Gamepad API spatial navigation for Monolith (0% CPU when disconnected) */
 (() => {
   const FOCUS_SELECTOR = [
+    ".main-tab",
     "#appearance-btn",
     ".sidebar-nav-btn",
     ".sidebar-game-row",
@@ -11,7 +12,16 @@
     "#gp-hof-btn",
     "#gp-edit-btn",
     ".shots-toolbar .btn",
+    ".hero-poster",
     ".home-hero .btn",
+    ".stats-hero-actions .btn",
+    ".stats-subtab",
+    ".activity-bar-col",
+    ".top-game-row",
+    ".session-diary-row",
+    ".hof-card",
+    ".empty8",
+    ".mgr-game-cover",
     ".gp-drawer.open .btn",
     ".gp-drawer.open .pill-toggle",
     ".filter-pill",
@@ -69,7 +79,7 @@
     if (modals.length > 0) return modals[modals.length - 1];
     const drawer = document.querySelector(".gp-drawer.open");
     if (drawer) return drawer;
-    return document.getElementById("app-shell") || document.body;
+    return document.body; // top bar included
   }
 
   function getFocusableList() {
@@ -84,6 +94,7 @@
     }
     currentFocus = el;
     el.classList.add("gp-focus");
+    el.dispatchEvent(new CustomEvent("monolith:focus", { bubbles: true }));
     el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
   }
 
@@ -92,18 +103,25 @@
       return currentFocus;
     }
     const root = getActiveScopeRoot();
+    // The 8-bit theme always has one item chosen: continue from it
+    const chosen = root.querySelector(".is-picked8");
+    if (chosen && chosen.matches(FOCUS_SELECTOR) && isVisible(chosen)) {
+      setFocus(chosen);
+      return chosen;
+    }
     const playBtn = root.querySelector("#gp-play-btn");
     if (playBtn && isVisible(playBtn)) {
       setFocus(playBtn);
       return playBtn;
     }
     const list = getFocusableList();
-    if (list.length > 0) {
-      setFocus(list[0]);
-      return list[0];
-    }
-    return null;
+    const first = list.find((el) => !el.closest(".topbar")) || list[0];
+    if (!first) return null;
+    setFocus(first);
+    return first;
   }
+
+  const areaOf = (el) => el.closest(".modal-card, .gp-drawer, .topbar, .sidebar, .main-canvas");
 
   function moveFocus(dir) {
     const cur = ensureInitialFocus();
@@ -111,43 +129,37 @@
     const list = getFocusableList();
     if (list.length <= 1) return;
 
-    const r = cur.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-
+    // Stay in the same area (top bar, sidebar, page) while it has something that way.
+    // Only then cross to another one, and only to an item that is already on screen.
+    const from = cur.getBoundingClientRect();
+    const area = areaOf(cur);
+    const horizontal = dir === "left" || dir === "right";
     let best = null;
     let bestScore = Infinity;
 
     for (const cand of list) {
-      if (cand === cur) continue;
-      const cr = cand.getBoundingClientRect();
-      const tx = cr.left + cr.width / 2;
-      const ty = cr.top + cr.height / 2;
-      const dx = tx - cx;
-      const dy = ty - cy;
+      if (cand === cur || cand.contains(cur) || cur.contains(cand)) continue;
+      const to = cand.getBoundingClientRect();
+      const gap = { right: to.left - from.right, left: from.left - to.right, down: to.top - from.bottom, up: from.top - to.bottom }[dir];
+      if (gap < -6) continue;
 
-      let primary = 0;
-      let ortho = 0;
-      if (dir === "right") {
-        if (dx <= 6) continue;
-        primary = dx;
-        ortho = Math.abs(dy);
-      } else if (dir === "left") {
-        if (dx >= -6) continue;
-        primary = -dx;
-        ortho = Math.abs(dy);
-      } else if (dir === "down") {
-        if (dy <= 6) continue;
-        primary = dy;
-        ortho = Math.abs(dx);
-      } else if (dir === "up") {
-        if (dy >= -6) continue;
-        primary = -dy;
-        ortho = Math.abs(dx);
+      const candArea = areaOf(cand);
+      const sameArea = candArea === area;
+      if (sameArea) {
+        // Left and right never change rows
+        if (horizontal && (to.bottom < from.top + 4 || to.top > from.bottom - 4)) continue;
+      } else {
+        const topbarInvolved = Boolean(area?.matches(".topbar") || candArea?.matches(".topbar"));
+        if (horizontal === topbarInvolved) continue;
+        const box = candArea?.getBoundingClientRect();
+        if (box && (to.top < box.top - 8 || to.bottom > box.bottom + 8)) continue;
       }
 
-      // Strongly prefer aligned elements on the same row/column
-      const score = primary + ortho * 2.4;
+      const sideGap = Math.max(0, to.left - from.right, from.left - to.right);
+      const offset = horizontal
+        ? Math.abs(to.top + to.height / 2 - from.top - from.height / 2)
+        : sideGap * 3 + Math.abs(to.left + to.width / 2 - from.left - from.width / 2) * 0.3;
+      const score = gap + offset + (sameArea ? 0 : 100000);
       if (score < bestScore) {
         bestScore = score;
         best = cand;
@@ -159,6 +171,12 @@
       window.MonolithAudio?.play("move");
     }
   }
+
+  // The 8-bit theme drives the same navigation from the keyboard
+  window.MonolithPad = {
+    move: moveFocus,
+    current: () => (currentFocus && isVisible(currentFocus) ? currentFocus : null),
+  };
 
   function toggleAppFullscreen() {
     if (typeof window.__monolithToggleAppFullscreen === "function") {

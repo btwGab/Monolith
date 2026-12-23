@@ -34,6 +34,17 @@ THEMES = [
             {"id": "retro", "name": "Roxo arcade", "swatch": ["#3a2753", "#1c1229", "#b92c80"]},
         ],
     },
+    {
+        "id": "8bit",
+        "name": "Portátil 8-bit",
+        "description": "Uma tela de bolso em 4 tons, com medalhas",
+        "colors": [
+            {"id": "night", "name": "Noite", "swatch": ["#24472c", "#0d1911", "#cfe690"]},
+            {"id": "green", "name": "Verde clássico", "swatch": ["#93a645", "#c5cf74", "#1c2b14"]},
+            {"id": "gray", "name": "Cinza", "swatch": ["#3b3b3e", "#0f0f10", "#f0f0f0"]},
+            {"id": "amber", "name": "Âmbar", "swatch": ["#542d0a", "#170c03", "#ffd587"]},
+        ],
+    },
 ]
 
 DEFAULT_THEME = THEMES[0]["id"]

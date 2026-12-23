@@ -122,6 +122,7 @@ export function applyAppearanceSettings(settings = {}) {
   document.documentElement.dataset.cardSize = cardSize;
   document.body.dataset.cover3d = cover3d ? "on" : "off";
   document.body.dataset.crt = settings.crtLines === true ? "on" : "off";
+  document.body.dataset.pixelCovers = settings.pixelCoversColor === true ? "color" : "tones";
   window.MonolithAudio?.configure(uiSound, vol);
   window.MonolithBoot?.savePrefs({ intro: settings.bootIntro !== false, sound: uiSound, vol, theme, color });
 }
@@ -171,7 +172,7 @@ export async function launchGame(gameId, fullscreenOverride = null) {
   }
   try {
     window.MonolithAudio?.play("play");
-    nav.onGameLaunch?.(game);
+    nav.launchEffects.forEach((effect) => effect(game));
     const payload = { gameId };
     if (fullscreenOverride !== null) payload.fullscreen = fullscreenOverride;
     const res = await apiPost("/api/launch/game", payload);

@@ -11,7 +11,7 @@ Cliente desktop portátil para organizar sua coleção de consoles, emuladores, 
 - **Biblioteca personalizável:** destaque **Continuar jogando** com o último jogo; barra lateral com busca (`/`) e agrupamento por consoles ou listas, tudo reordenável por drag-and-drop; prateleiras recolhíveis e com cor customizável (**Jogados recentemente**, suas listas personalizadas e **Todos os jogos** com filtros e ordenação).
 - **Página do Jogo:** topo cinematográfico com a capa refletida; sinopse, ano e gêneros automáticos (Wikipédia PT-BR/EN, conferidos na Wikidata para não pegar o artigo do console ou da série) e editáveis à mão, avaliação 1–5 estrelas, anotações pessoais com auto-save e galeria de prints (com banner personalizado). Capa, arquivo, emulador, renomear e backup/restauração de saves (máx. 3 backups por jogo, auto-backup ao fechar) ficam na gaveta **Editar**.
 - **Estatísticas e Hall da Fama:** tempo de jogo rastreado automaticamente, diário de atividade de 14/30 dias, ranking de jogos e consoles, sorteador de jogos e vitrine dos jogos zerados.
-- **Temas, densidade e sons:** 2 temas (*Monolith* e *Cartucho 16-bit*, em que o app vira um console com troca de cartuchos), cada um com suas cores (*Grafite*, *Preto OLED*, *Azul Steam*, *Roxo arcade* e, no 16-bit, *Clássico claro*), cards `P / M / G`, intro de abertura e efeitos sonoros estilo console (*Switch* / *PS5*) sintetizados via Web Audio API.
+- **Temas, densidade e sons:** 3 temas (*Monolith*; *Cartucho 16-bit*, em que o app vira um console com troca de cartuchos; e *Portátil 8-bit*, uma tela de bolso em 4 tons com capas em pixels e medalhas), cada um com suas cores, cards `P / M / G`, intro de abertura e efeitos sonoros estilo console (*Switch* / *PS5*) sintetizados via Web Audio API.
 - **Navegação por controle (Gamepad):** controle o app inteiro pelo gamepad (Xbox/PS/Switch) com 0% de CPU quando desconectado.
 - **Checagem de BIOS:** a aba Emuladores avisa quando falta a BIOS do PS1/PS2, as chaves e o firmware do Switch ou o firmware do PS3, mostra a pasta onde o emulador procura e copia o arquivo para lá se ele já estiver em outro lugar do PC.
 - **Gerenciador integrado:** adicione jogos (com extração inteligente de `.zip`/`.7z`/`.rar`), remova com segurança para a Lixeira, troque emuladores ou crie novos consoles a partir de 14 presets.
@@ -46,7 +46,7 @@ Todo o código fica isolado dentro da pasta `Launcher/`:
 - `tests/` — suíte automatizada (`unittest`)
 - `web/` — frontend sem etapa de build:
   - `index.html`, `styles.css` (importa os módulos de `css/`)
-  - `js/` — módulos da interface (`main.js`, `api.js`, `state.js`, `sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`)
+  - `js/` — módulos da interface (`main.js`, `api.js`, `state.js`, `sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`, `theme-16bit.js`, `theme-8bit.js`)
   - `icons.js`, `sounds.js`, `boot.js`, `gamepad.js` — ícones SVG, sons, intro de abertura e navegação por controle
   - `assets/`, `icon.png`, `favicon.ico`, `favicon.svg` — emblemas e ícones da janela
 - `assets/` — ícone oficial (`monolith.svg`, `monolith.png` e `monolith.ico`)

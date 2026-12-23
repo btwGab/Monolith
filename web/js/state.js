@@ -181,4 +181,5 @@ export const els = {
 };
 
 // Populated by main.js to break circular dependencies between views and modals
-export const nav = {};
+// Themes add their own effects to the two lists; each one checks if its theme is on
+export const nav = { launchEffects: [], rouletteEffects: [] };

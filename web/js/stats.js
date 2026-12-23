@@ -16,8 +16,8 @@ export function pickRandomGame(onlyUnfinished = false) {
   const chosen = finalPool[Math.floor(Math.random() * finalPool.length)];
   const announce = () => showToast(`Jogo sorteado: ${chosen.title} (${chosen.consoleShortName})!`, "success");
   window.MonolithAudio?.play("play");
-  // The 16-bit theme runs its cartridge roulette first and announces the result at the end
-  if (!nav.startCartridgeRoulette?.(finalPool, chosen, announce)) announce();
+  // A theme may run its own roulette first and announce the result at the end
+  if (!nav.rouletteEffects.some((start) => start(finalPool, chosen, announce))) announce();
   nav.openGamePage(chosen.id);
 }
 
@@ -324,7 +324,7 @@ export function renderStatsView() {
                         <div class="top-game-info">
                           <div class="top-game-title">${escapeHtml(g.title)} ${g.completed ? uiIcon("trophy-filled", "ui-icon-xs ui-icon-gold") : ""}</div>
                           <div class="top-game-sub">${escapeHtml(g.consoleName)}${g.rating > 0 ? ` • ${uiIcon("star-filled", "ui-icon-xs ui-icon-gold")} ${g.rating}` : ""}</div>
-                          <div class="top-game-blocks" style="--blocks:${blockCount(g.playtimeSeconds, gameUnit)};"></div>
+                          <div class="top-game-blocks" style="--blocks:${blockCount(g.playtimeSeconds, gameUnit)}; --pct:${Math.round((g.playtimeSeconds / topGames[0].playtimeSeconds) * 100)}%;"></div>
                         </div>
                         <span class="top-game-hours">${escapeHtml(formatHoursDetailed(g.playtimeSeconds))}</span>
                       </div>

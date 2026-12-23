@@ -37,12 +37,29 @@
     osc.stop(t0 + dur + 0.015);
   }
 
+  const CHIP_NOTES = {
+    move: [[880, 0.03]],
+    select: [[660, 0.05], [990, 0.07]],
+    back: [[660, 0.05], [440, 0.08]],
+    tab: [[523, 0.05], [784, 0.07]],
+    toggle: [[740, 0.05], [587, 0.06]],
+    play: [[196, 0.06], [262, 0.06], [330, 0.06], [392, 0.06], [523, 0.06], [659, 0.06], [784, 0.2]],
+    medal: [[523, 0.09], [659, 0.09], [784, 0.09], [1047, 0.16], [784, 0.08], [1047, 0.3]],
+  };
+
   function play(kind = "select") {
     const c = ensureCtx();
     if (!c) return;
 
     try {
-      if (profile === "switch") {
+      if (document.documentElement.dataset.theme === "8bit") {
+        // The 8-bit theme has one voice: a square wave. Each note is [frequency, seconds]
+        let delay = 0;
+        for (const [freq, dur] of CHIP_NOTES[kind] || []) {
+          tone(c, { type: "square", freq, dur: dur + 0.02, gain: 0.09, delay });
+          delay += dur;
+        }
+      } else if (profile === "switch") {
         // Tactile Nintendo Switch-inspired crisp pops & wooden clicks
         switch (kind) {
           case "move":

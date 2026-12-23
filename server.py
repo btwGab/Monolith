@@ -1239,6 +1239,8 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             settings["bootIntro"] = bool(body["bootIntro"])
         if "crtLines" in body:
             settings["crtLines"] = bool(body["crtLines"])
+        if "pixelCoversColor" in body:
+            settings["pixelCoversColor"] = bool(body["pixelCoversColor"])
         APP.state["settings"] = settings
         save_state(APP.state)
         self.send_json({"ok": True, "settings": settings})

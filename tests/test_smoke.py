@@ -206,6 +206,16 @@ class MonolithBackendTests(unittest.TestCase):
         self.assertEqual(settings["theme"], "16bit")
         self.assertTrue(settings["crtLines"])
 
+    def test_8bit_theme_and_colored_covers_settings(self):
+        self.assertFalse(server.APP.library["settings"].get("pixelCoversColor", False))
+        self.h.post_json("/api/settings", {"theme": "8bit", "pixelCoversColor": True})
+        self.assertEqual(self.h.last_status, 200)
+        server.APP.refresh()
+        settings = server.APP.library["settings"]
+        self.assertEqual(settings["theme"], "8bit")
+        self.assertEqual(settings["colors"]["8bit"], "night")
+        self.assertTrue(settings["pixelCoversColor"])
+
     def test_each_theme_accepts_and_remembers_its_colors(self):
         for theme in themes.THEMES:
             self.h.post_json("/api/settings", {"theme": theme["id"]})

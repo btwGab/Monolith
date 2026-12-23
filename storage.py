@@ -424,6 +424,7 @@ def default_state(config: dict) -> dict:
             "cover3dEffect": True,
             "bootIntro": True,
             "crtLines": False,
+            "pixelCoversColor": False,
         },
         "coverMisses": {},
         "coverEngineVersion": covers.COVER_ENGINE_VERSION,

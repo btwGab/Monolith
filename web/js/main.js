@@ -8,8 +8,9 @@ import { renderSidebar } from "./sidebar.js";
 import { renderLibraryHomeView, renderListsView } from "./home.js";
 import { renderGamePage, loadGameScreenshots, closeShotLightbox, closeGameDrawer } from "./game-page.js";
 import { renderEmulatorsView, renderManageView } from "./emulators-manage.js";
-import { renderHallOfFameView, renderStatsView, openHofModal, closeHofModal } from "./stats.js";
+import { pickRandomGame, renderHallOfFameView, renderStatsView, openHofModal, closeHofModal } from "./stats.js";
 import { initTheme16 } from "./theme-16bit.js";
+import { initTheme8 } from "./theme-8bit.js";
 import {
   openListPickerModal, closeListPickerModal, renderListPickerItems,
   openListEditorModal, closeListEditorModal,
@@ -233,6 +234,7 @@ els.mainTabs.forEach((btn) => {
 els.sidebarHomeBtn.addEventListener("click", openLibraryHome);
 els.sidebarListsBtn.addEventListener("click", () => openLibraryLists());
 els.sidebarHofBtn?.addEventListener("click", openLibraryHof);
+document.getElementById("sidebar-random-btn")?.addEventListener("click", () => pickRandomGame(true));
 
 els.sidebarGroupTabs.forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -354,4 +356,5 @@ setInterval(async () => {
 }, 4000);
 
 initTheme16();
+initTheme8();
 loadLibrary(false);

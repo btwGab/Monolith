@@ -40,8 +40,8 @@ function renderContinueHero(game) {
               : `<button class="btn btn-play btn-play-lg ${isRunning ? "running" : ""}" data-hero-play="${game.id}">
                    ${
                      isRunning
-                       ? "● JOGANDO"
-                       : `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"></path></svg> JOGAR`
+                       ? "● Jogando"
+                       : `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"></path></svg> Jogar`
                    }
                  </button>`
           }

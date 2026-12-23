@@ -383,6 +383,6 @@ export function initTheme16() {
   plug.addEventListener("click", () => {
     if (state.libraryView === "home" && slotGame) nav.openGamePage(slotGame.id);
   });
-  nav.onGameLaunch = blowAndPlay;
-  nav.startCartridgeRoulette = startRoulette;
+  nav.launchEffects.push(blowAndPlay);
+  nav.rouletteEffects.push(startRoulette);
 }
