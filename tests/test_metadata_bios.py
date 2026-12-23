@@ -92,6 +92,16 @@ class TitleMatchingTests(unittest.TestCase):
                 covers.fetch_game_metadata({"title": "Super Mario 64", "consoleId": "n64"})
 
 
+class BackgroundTaskTests(unittest.TestCase):
+    def test_every_server_entry_point_starts_background_tasks(self):
+        for name in ("server.py", "launch.pyw"):
+            src = (LAUNCHER_DIR / name).read_text(encoding="utf-8")
+            starts = src.count("ThreadingHTTPServer((")
+            self.assertGreaterEqual(starts, 1, name)
+            calls = src.count("start_background_tasks()") - src.count("def start_background_tasks()")
+            self.assertEqual(calls, starts, f"{name} starts a server without its background tasks")
+
+
 class BiosCheckTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

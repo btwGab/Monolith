@@ -273,7 +273,7 @@ Busca em cascata com cache local, travas por jogo (`COVER_FETCH_LOCKS`) para evi
 - **Escolha do artigo** (`find_game_entity`): busca na Wikipédia em inglês (`"<título> video game"`, depois só o título) e em português, e confere cada resultado na **Wikidata**: só vale item que seja jogo (`P31` = jogo eletrônico, coletânea, remake ou expansão, ou que tenha plataforma `P400`); séries, consoles e homônimos são descartados. Entre os jogos, vence o título mais parecido (rótulos em inglês, português e `mul`, apelidos e nomes dos artigos, com `" - "` virando `": "` e sem tags como `(USA)`; o subtítulo também conta, com desconto, para coletâneas como *Super Mario Advance 2 - Super Mario World*), com bônus se a plataforma bater com o console. Abaixo de 0,62 de semelhança, nada é salvo: melhor sem sinopse do que com a errada.
 - **Dados**: sinopse do artigo em português (ou inglês, se não houver), **ano** = data de lançamento mais antiga (`P577`), **gêneros** = `P136` traduzidos para rótulos curtos (Plataforma, Ação e aventura, RPG, Corrida...; no máximo 3), com o texto do artigo como reserva.
 - **Limite da Wikimedia**: clientes anônimos têm cerca de 10 requisições por minuto somando todos os sites; `_wm_json` usa um balde de 8 fichas que repõe 9 por minuto, respeita `Retry-After` em 429/503 e lança `LookupUnavailable` em falha de rede, para que um problema de conexão nunca apague dados já salvos.
-- **Atualização**: dados salvos com a busca antiga (`metaVersion` menor que `META_VERSION`) ficam `metaStale` e são refeitos ao abrir a página do jogo; uma tarefa em segundo plano (`metadata_refresh_worker`, iniciada com o servidor) preenche aos poucos todos os jogos sem dados ou desatualizados, um por vez, e tenta de novo em 10 minutos se a Wikipédia estiver fora. Jogos editados à mão (`metaManual`) nunca são sobrescritos.
+- **Atualização**: dados salvos com a busca antiga (`metaVersion` menor que `META_VERSION`) ficam `metaStale` e são refeitos ao abrir a página do jogo; uma tarefa em segundo plano (`metadata_refresh_worker`, ligada por `start_background_tasks` tanto no `launch.pyw` quanto no `run_server`) preenche aos poucos todos os jogos sem dados ou desatualizados, um por vez, e tenta de novo em 10 minutos se a Wikipédia estiver fora. Jogos editados à mão (`metaManual`) nunca são sobrescritos.
 
 ### 5.7 Controle (Gamepad) e Áudio de Navegação
 - **Web Gamepad API (`gamepad.js`)**:
@@ -394,7 +394,7 @@ A partir da raiz do projeto, execute:
 python -m unittest discover -s Launcher/tests -v
 ```
 
-A suíte (25 testes) executa em ~2 segundos em diretórios temporários isolados (sem tocar seus dados reais) e valida:
+A suíte (26 testes) executa em ~2 segundos em diretórios temporários isolados (sem tocar seus dados reais) e valida:
 - Gravação de sessões, tempo de jogo, Hall da Fama e preferências (`bootIntro`, `cover3dEffect`).
 - Persistência de listas com chaves de ícones vetoriais.
 - Upload/banner/exclusão de screenshots por console (`Arquivos/<Console>/Screenshots/<Jogo>/`).

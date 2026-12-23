@@ -1918,12 +1918,18 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         self.send_json({"ok": True})
 
 
+def start_background_tasks() -> None:
+    """Call once wherever a server is started: launch.pyw (the shortcut) builds
+    its own server and never goes through run_server."""
+    threading.Thread(target=metadata_refresh_worker, name="metadata-refresh", daemon=True).start()
+
+
 def run_server(port: int | None = None):
     cfg = load_config()
     bind_port = port or int(cfg.get("port", 47821))
     server = ThreadingHTTPServer(("127.0.0.1", bind_port), LauncherHandler)
     print(f"Monolith server running at http://127.0.0.1:{bind_port}")
-    threading.Thread(target=metadata_refresh_worker, name="metadata-refresh", daemon=True).start()
+    start_background_tasks()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

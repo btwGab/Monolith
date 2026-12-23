@@ -154,6 +154,7 @@ def main():
         httpd = ThreadingHTTPServer(("127.0.0.1", port), server.LauncherHandler)
         t = threading.Thread(target=httpd.serve_forever, daemon=True)
         t.start()
+        server.start_background_tasks()
         owns_server = True
 
         # Wait briefly until server responds
