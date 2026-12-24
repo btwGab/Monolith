@@ -22,6 +22,7 @@ LAUNCHER_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAUNCHER_DIR))
 
 import server  # noqa: E402
+import storage  # noqa: E402
 import themes  # noqa: E402
 
 
@@ -198,15 +199,21 @@ class MonolithBackendTests(unittest.TestCase):
         self.assertFalse(server.APP.library["settings"]["bootIntro"])
 
     def test_theme_and_tv_lines_settings(self):
-        self.assertTrue(server.APP.library["settings"].get("titleScreen", True))
-        self.h.post_json("/api/settings", {"theme": "16bit", "crtLines": True, "titleScreen": False})
+        self.h.post_json("/api/settings", {"theme": "16bit", "crtLines": True})
         self.assertEqual(self.h.last_status, 200)
         self.h.post_json("/api/settings", {"theme": "inexistente"})
         server.APP.refresh()
         settings = server.APP.library["settings"]
         self.assertEqual(settings["theme"], "16bit")
         self.assertTrue(settings["crtLines"])
-        self.assertFalse(settings["titleScreen"])
+        self.assertTrue(settings["bootIntro"])
+
+        # Who had turned off the old title screen of this theme keeps the start screen off
+        settings["titleScreen"] = False
+        storage.save_state(server.APP.state)
+        loaded = storage.load_state(server.APP.config)["settings"]
+        self.assertFalse(loaded["bootIntro"])
+        self.assertNotIn("titleScreen", loaded)
 
     def test_8bit_theme_and_colored_covers_settings(self):
         self.assertFalse(server.APP.library["settings"].get("pixelCoversColor", False))

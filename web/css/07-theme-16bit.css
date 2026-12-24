@@ -311,7 +311,7 @@
   /* ==================== CARTRIDGES ==================== */
   /* Drawn into a canvas by js/stage-16bit.js; the app's own cover stays underneath, hidden */
   .cart16 { position: relative; display: block; flex: none; line-height: 1; }
-  .cart16 canvas, .world16, .band16, .level16 > canvas, .room16 > canvas, .chest16, .cursor16, .mark16, .wipe16, .title16 canvas, .map16 > canvas { display: block; image-rendering: pixelated; }
+  .cart16 canvas, .world16, .band16, .level16 > canvas, .room16 > canvas, .chest16, .cursor16, .mark16, .wipe16, .map16 > canvas { display: block; image-rendering: pixelated; }
   .cart16-name { position: absolute; left: 12%; right: 12%; overflow: hidden; text-align: center; white-space: nowrap; font-size: 16px; font-family: var(--px); color: var(--cart-ink); pointer-events: none; }
   .cart16.is-gold .cart16-name { color: #4a2c06; }
   .card-cover-wrap, .mgr-game-cover {
@@ -470,22 +470,30 @@
   .fs-checkbox-pill.gp-fs-check, .fs-checkbox-pill.gp-fs-check:hover { color: var(--ink); background: none; padding: 0 8px; }
 
   /* Things that fly over the page, screen wipes, raffle ring */
-  .air16, .wipe16, .ring16, .title16 { position: fixed; inset: 0; }
+  .air16, .wipe16, .ring16 { position: fixed; inset: 0; }
   .air16 { z-index: 80; pointer-events: none; }
   .air16 > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .wipe16 { z-index: 450; width: 100%; height: 100%; pointer-events: none; }
   .ring16 { z-index: 90; overflow: hidden; background: rgba(10, 6, 24, 0.88); }
   .ring16 .cart16 { position: absolute; left: 50%; top: 44%; transform-origin: 0 0; }
   .ring16 h2 { position: absolute; left: 24px; right: 24px; bottom: 15%; margin: 0; text-align: center; font: 700 32px/1.2 var(--px); }
-  .air16[hidden], .ring16[hidden], .title16[hidden], .cursor16[hidden], .scenery16[hidden], .day-tip16[hidden] { display: none; }
+  .air16[hidden], .ring16[hidden], .cursor16[hidden], .scenery16[hidden], .day-tip16[hidden] { display: none; }
 
-  /* ---- Title screen ---- */
-  .title16 { z-index: 440; display: grid; place-items: center; width: 100%; padding: 0; border: 0; background: #000; cursor: pointer; outline: none !important; }
-  .title16 canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .title-text16 { position: relative; display: grid; justify-items: center; margin-top: -26vh; }
-  .title-text16 strong { font: 700 128px/1 var(--px); letter-spacing: 4px; filter: drop-shadow(0 4px #6a5ac0) drop-shadow(0 4px #43358c) drop-shadow(0 4px #251b58) drop-shadow(4px 4px #0b0818); }
-  .title-text16 strong span { background: linear-gradient(#fff 0 30%, #e4defc 0 46%, #b9a9f2 0 60%, #8c78dc 0 74%, #c9bdf8 0); -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: inherit; }
-  .title-text16 em { margin-top: 66px; font: 400 24px/1.2 var(--px); animation: blink16 1.1s steps(1) infinite; }
+  /* ---- Start screen ---- */
+  .boot-own { display: block; background: #05030c; }
+  .boot-own.boot-hidden { display: none; }
+  .boot-own > :not(.start16) { display: none; }
+  &[data-start16] .wipe16 { z-index: 10000; }
+  .start16 { position: absolute; inset: 0; overflow: hidden; color: #fff; font: 400 24px/1.2 var(--px); }
+  .start16 canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  .start16 :is(p, .start16-game) { position: absolute; margin: 0; visibility: hidden; }
+  .start16.is-ready > * { visibility: visible !important; }
+  .start16-press { left: 0; right: 0; top: 55%; text-align: center; animation: blink16 1.1s steps(1) infinite; }
+  .start16.is-leaving .start16-press { animation-duration: 0.12s; }
+  .start16-game { left: 32px; bottom: 28px; display: flex; align-items: flex-end; gap: 16px; max-width: 44%; text-align: left; font-size: 16px; }
+  .start16-game > span:last-child { min-width: 0; padding-bottom: 4px; }
+  .start16-game strong { display: block; overflow: hidden; margin-bottom: 4px; font: 400 24px/1.25 var(--px); white-space: nowrap; text-overflow: ellipsis; }
+  .start16-data { right: 32px; bottom: 32px; max-width: 44%; text-align: right; font-size: 16px; }
 
   /* ==================== TEXT WINDOWS ==================== */
   .win16, .emu-card, .mgr-emu-box, .modal-card, .toast, .empty-state {
@@ -919,7 +927,8 @@
     .topbar .icon-btn { width: 30px; }
     .hero-open-btn, .back16 { display: none; }
     .lamp16 span { font-size: 0; }
-    .title-text16 strong { font-size: 64px; }
+    .start16-data { display: none; }
+    .start16-game { max-width: calc(100% - 64px); }
   }
   @media (max-height: 820px) {
     --deck: 96px;
@@ -927,6 +936,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .start16-press { animation: none; }
     & body :where(:not(#boot-intro, #boot-intro *)),
     & body :where(:not(#boot-intro, #boot-intro *))::before,
     & body :where(:not(#boot-intro, #boot-intro *))::after { animation: none !important; transition: none !important; }

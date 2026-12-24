@@ -1,5 +1,5 @@
 /* Monolith "Cartucho 16-bit" theme: the console with a running world, cartridge swaps, the game
-   sheet, page wipes, the raffle ring and the title screen. The look lives in
+   sheet, page wipes and the raffle ring. The start screen is in start-16bit.js. The look lives in
    css/07-theme-16bit.css, the drawings in scene-16bit.js, shared pieces in stage-16bit.js and the
    map, results and treasure room in pages-16bit.js.
    This module only acts while the theme is on: it watches the main canvas and rearranges each
@@ -16,14 +16,15 @@ import {
   wipe16, worldOf,
 } from "./stage-16bit.js";
 import { factsHtml, gameFacts, layoutResults16, layoutTreasure16, renderMap16 } from "./pages-16bit.js";
+import "./start-16bit.js";
 
 const root = document.documentElement;
-const IDLE_MS = 3 * 60 * 1000; // the title screen comes back after this long without input
+const IDLE_MS = 3 * 60 * 1000; // the start screen comes back after this long without input
 const CARD_LABEL = { sm: 48, md: 64, lg: 80 }; // label side of the shelf cartridges, by card size
 const isRunning = (g) => Boolean(g && (g.isRunning || state.runningGameIds.has(g.id)));
 
 let mounted = false;
-let current = null; // id of the game in the console, on the map and on the title screen
+let current = null; // id of the game in the console and on the map
 let slotted = null; // id of the cartridge drawn in the slot right now
 let busy = false; // a swap, launch or raffle is playing
 let swapRun = 0;
@@ -553,58 +554,35 @@ function spinRing(place, count) {
   });
 }
 
-// ==================== TITLE SCREEN ====================
-const titleScreen = el(`
-  <button type="button" class="title16" aria-label="Entrar no Monolith" hidden>
-    <canvas></canvas>
-    <span class="title-text16"><strong><span>MONOLITH</span></strong><em class="outline16">Aperte qualquer tecla</em></span>
-  </button>`);
-let title = null;
+// ==================== START SCREEN (start-16bit.js) ====================
 let lastInput = performance.now();
 
 const overlayOpen = () => Boolean(document.querySelector(".modal-backdrop:not(.hidden), .gp-drawer.open, #shot-lightbox:not(.hidden)"));
+const startScreenUp = () => Boolean(window.MonolithBoot?.covers());
 
-async function showTitle() {
-  const game = getGameById(current) || state.library?.games[0];
-  if (title || !game || state.library.settings?.titleScreen === false || state.runningGameIds.size) return;
+/** Nobody around for a while: the diamonds close and the start screen is behind them. */
+async function restWhenIdle(now) {
+  if (state.runningGameIds.size || busy) lastInput = now; // the count starts when the game ends
+  if (now - lastInput < IDLE_MS || overlayOpen() || state.library?.settings?.bootIntro === false) return;
+  if (document.activeElement?.matches("input:not([type='checkbox']), textarea, select")) return;
+  lastInput = now;
   hideCursor();
   window.MonolithPad?.blur();
-  const show = new WorldStrip(titleScreen.querySelector("canvas"), { runner: 0.5, zoom: Math.max(3, Math.round(innerHeight / 180)) });
-  // One game of each scenery, for the showcase
-  const showcase = [...new Map(state.library.games.map((g) => [sceneryOf({ ...g, genres: g.genres || [] }), g])).values()];
-  let t = 0;
-  let next = 0;
-  title = {
-    draw(d) {
-      t += d;
-      show.draw(d);
-      if (t < 540 || !showcase.length) return;
-      t = 0;
-      const art = artOf(showcase[next++ % showcase.length]);
-      loadArt(art).then(() => title && show.show(worldOf(art)));
-    },
-  };
-  titleScreen.hidden = false;
-  watchSize16(show.canvas, () => show.fit());
-  const art = artOf(game);
-  await loadArt(art);
-  show.fit();
-  show.show(worldOf(art));
-}
-
-async function closeTitle() {
-  if (!title || title.closing) return;
-  title.closing = true;
-  sfx16("start");
-  if (!calm16.matches) await diamondWipe(true, 300);
-  title = null;
-  titleScreen.hidden = true;
-  lastInput = performance.now();
+  if (!calm16.matches && !(await diamondWipe(true, 300))) return;
+  if (isOn16()) window.MonolithBoot?.play({ idle: true });
   if (!calm16.matches) await diamondWipe(false, 300);
   clearWipe16();
 }
 
-const bootPlaying = () => document.getElementById("boot-intro")?.classList.contains("boot-hidden") === false;
+/** The screen opens and the cartridge goes into the console. */
+async function onEnter() {
+  lastInput = performance.now();
+  const cart = dock.firstElementChild;
+  if (!mounted || !dock.isConnected || !cart || busy || calm16.matches) return;
+  await move(cart, [lifted(-90), lifted(-90)], 260, 1);
+  if (cart.isConnected && !busy) await plugIn(cart);
+  if (cart.isConnected && cart.classList.contains("is-gold")) glintCart(cart);
+}
 
 // ==================== CURSOR: A SPINNING PRISM ABOVE THE CHOSEN CARTRIDGE ====================
 const cursor = el(`<canvas class="cursor16" width="11" height="15" hidden></canvas>`);
@@ -615,7 +593,7 @@ function hideCursor() {
   cursor.hidden = true;
 }
 function onPoint(e) {
-  if (!isOn16() || title) return;
+  if (!isOn16() || startScreenUp()) return;
   const card = e.target.closest?.(".game-card");
   if (!card || card.classList.contains("is-seated16")) return hideCursor();
   if (card === pointed) return;
@@ -656,7 +634,7 @@ async function transition(change) {
 }
 
 // ==================== MOUNTING ====================
-const overlays = [air16, ring, cursor, titleScreen, wipe16];
+const overlays = [air16, ring, cursor, wipe16];
 const mark = el(`<canvas class="mark16" width="18" height="20" aria-hidden="true"></canvas>`);
 const mapBtn = document.getElementById("sidebar-map-btn");
 let frameId = 0;
@@ -666,12 +644,11 @@ function loop(now) {
   frameId = requestAnimationFrame(loop);
   const d = Math.max(0, Math.min(3, (now - lastFrame) / 16.667)); // the first frame may carry an older time
   lastFrame = now;
+  if (startScreenUp()) return void (lastInput = now);
+  restWhenIdle(now);
   if (state.runningGameIds.size && !document.hasFocus()) return; // someone is playing: leave the computer alone
   placeCursor(now);
-  if (calm16.matches) return;
-  if (title) title.draw(d);
-  else scene?.draw(d);
-  if (now - lastInput > IDLE_MS && !busy && !title && !overlayOpen() && !document.activeElement?.matches("input, textarea, select")) showTitle();
+  if (!calm16.matches) scene?.draw(d);
 }
 
 function start() {
@@ -686,13 +663,7 @@ function start() {
       current = id;
     });
   };
-  window.MonolithPad.intercept = (action) => {
-    if (title) {
-      if (!bootPlaying()) closeTitle();
-      return true;
-    }
-    return Boolean(state.libraryView === "map" && !overlayOpen() && scene?.takes?.(action));
-  };
+  window.MonolithPad.intercept = (action) => Boolean(state.libraryView === "map" && !overlayOpen() && scene?.takes?.(action));
   lastFrame = lastInput = performance.now();
   frameId = requestAnimationFrame(loop);
 }
@@ -765,7 +736,6 @@ function mount() {
   if (!state.library) return;
   const view = [state.mainTab, state.libraryView, state.selectedGameId, state.statsSubTab].join("|");
   const entering = view !== lastView;
-  const firstPage = !lastView;
   lastView = view;
   if (entering) finishTyping16();
   mapBtn?.classList.toggle("active", state.mainTab === "library" && state.libraryView === "map");
@@ -776,12 +746,7 @@ function mount() {
     busy = false;
   }
   scene?.draw(0);
-  if (firstPage && !openedOnce) {
-    openedOnce = true;
-    showTitle();
-  }
 }
-let openedOnce = false;
 
 function unmount() {
   mounted = false;
@@ -791,8 +756,8 @@ function unmount() {
   hideCursor();
   overlays.forEach((o) => o.remove());
   [consoleBack, consoleFront, mark].forEach((o) => o.remove());
-  title = scene = lastCompleted = origin = slotted = pendingChange = null;
-  titleScreen.hidden = ring.hidden = true;
+  scene = lastCompleted = origin = slotted = pendingChange = null;
+  ring.hidden = true;
   busy = false;
   lastView = "";
   nav.transition = nav.heroGame = nav.renderMap = null;
@@ -824,17 +789,7 @@ export function initTheme16() {
   };
   for (const type of ["pointermove", "pointerdown", "wheel", "keydown", "monolith:input"]) document.addEventListener(type, awake, { capture: true, passive: true });
 
-  titleScreen.addEventListener("click", closeTitle);
-  document.addEventListener(
-    "keydown",
-    (e) => {
-      if (!title || bootPlaying() || ["Tab", "Shift", "Control", "Alt", "Meta", "F11"].includes(e.key)) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      closeTitle();
-    },
-    true
-  );
+  document.addEventListener("monolith:enter", onEnter);
   wireArrowKeys(isOn16);
 
   dock.addEventListener("click", () => {

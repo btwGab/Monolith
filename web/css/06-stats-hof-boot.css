@@ -1028,10 +1028,6 @@ html[data-boot="off"] #boot-intro:not(.boot-forced) {
 .boot-drop {
   opacity: 0;
 }
-:root:not([data-theme="monolith"], [data-theme="8bit"]) .only-gate,
-:root:is([data-theme="monolith"], [data-theme="8bit"]) .not-gate {
-  display: none !important;
-}
 .boot-gate {
   --dark: radial-gradient(ellipse at 50% 45%, #131318 0%, #050506 62%, #000 100%);
   background: none;

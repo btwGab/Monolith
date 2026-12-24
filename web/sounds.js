@@ -137,6 +137,12 @@
     gem: [[1318, 0, 0.07, 0.3], [1976, 0.06, 0.3, 0.3]],
     tick: [[1568, 0, 0.03, 0.14, "square"]],
     step: [[523, 0, 0.05, 0.2]],
+    // The logo of the start screen comes from far away, then lands
+    flight: [[98, 0, 0.98, 0.3, "triangle", 523], [147, 0.1, 0.86, 0.14, "square", 784]],
+    land: [
+      [110, 0, 0.5, 0.9, "triangle", 41], [131, 0.02, 1.5, 0.5],
+      ...[523, 659, 784, 988, 1318].map((freq, i) => [freq, 0.05 + i * 0.075, 1.5 - i * 0.12, 0.34]),
+    ],
     start: [
       [523, 0, 0.24, 0.42], [659, 0.07, 0.24, 0.42], [784, 0.14, 0.24, 0.42], [1046, 0.21, 0.24, 0.42],
       [262, 0, 0.5, 0.4], [1318, 0.3, 0.6, 0.4], [392, 0.3, 0.6, 0.3],
@@ -149,7 +155,7 @@
       ),
     ],
   };
-  const NOISES_16 = { eject: [0.07, 0.8, 900], plug: [0.09, 1.4, 420], blow: [0.42, 1.6, 1500, 0.4] };
+  const NOISES_16 = { eject: [0.07, 0.8, 900], plug: [0.09, 1.4, 420], blow: [0.42, 1.6, 1500, 0.4], flight: [0.95, 0.5, 1900, 0.5], land: [0.4, 1.3, 620] };
 
   // The Monolith theme's hall: low, glassy tones. Each one: [frequency, end frequency, seconds, gain, start]
   const HALL_TONES = {

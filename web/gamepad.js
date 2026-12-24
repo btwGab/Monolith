@@ -129,7 +129,7 @@
 
   const areaOf = (el) => el.closest(".modal-card, .gp-drawer, .topbar, .sidebar, .main-canvas");
 
-  /** A screen may use the controls itself (the 16-bit map and title screen). Returns true when it did. */
+  /** A screen may use the controls itself (the 16-bit map). Returns true when it did. */
   function takenByScreen(action) {
     document.dispatchEvent(new CustomEvent("monolith:input"));
     if (window.MonolithBoot?.takesInput()) return true;

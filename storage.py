@@ -424,7 +424,6 @@ def default_state(config: dict) -> dict:
             "cover3dEffect": True,
             "bootIntro": True,
             "crtLines": False,
-            "titleScreen": True,
             "pixelCoversColor": False,
         },
         "coverMisses": {},
@@ -448,6 +447,9 @@ def load_state(config: dict) -> dict:
         base.update(data)
         base["settings"] = {**default_state(config)["settings"], **data.get("settings", {})}
         themes.normalize_appearance(base["settings"])
+        # The 16-bit theme had its own switch for the start screen; now one switch serves every theme
+        if base["settings"].pop("titleScreen", True) is False and base["settings"]["theme"] == "16bit":
+            base["settings"]["bootIntro"] = False
         base["recent"] = data.get("recent", [])
         base["playtime"] = data.get("playtime", {}) if isinstance(data.get("playtime"), dict) else {}
         base["sessions"] = data.get("sessions", []) if isinstance(data.get("sessions"), list) else []

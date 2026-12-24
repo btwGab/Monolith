@@ -623,6 +623,16 @@ function paintFx(ctx, k, t, w, h, seed) {
     }
   }
 }
+/** The most common color of the first row, so that a star there does not become a line. */
+function topColor(cv) {
+  const row = cv.getContext("2d").getImageData(0, 0, cv.width, 1).data;
+  const count = new Map();
+  for (let i = 0; i < row.length; i += 4) {
+    const c = `rgb(${row[i]} ${row[i + 1]} ${row[i + 2]} / ${row[i + 3] / 255})`;
+    count.set(c, (count.get(c) || 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1])[0][0];
+}
 export function paintWorld(ctx, world, t, w, h) {
   const top = h - WORLD_H;
   ctx.fillStyle = "#000";
@@ -634,10 +644,9 @@ export function paintWorld(ctx, world, t, w, h) {
   }
   for (const l of world.layers) {
     const o = Math.floor(t * l.speed) % WORLD_W;
-    if (!l.speed) {
-      ctx.drawImage(l.cv, 0, 0, WORLD_W, 1, 0, 0, WORLD_W, Math.max(0, top) + 1);
-      if (w > WORLD_W)
-        ctx.drawImage(l.cv, 0, 0, WORLD_W, 1, WORLD_W, 0, WORLD_W, Math.max(0, top) + 1);
+    if (!l.speed && top > 0) {
+      ctx.fillStyle = l.above ||= topColor(l.cv); // the sky goes on above the drawing
+      ctx.fillRect(0, 0, w, top);
     }
     for (let x = -o; x < w; x += WORLD_W)
       ctx.drawImage(l.cv, x, top);

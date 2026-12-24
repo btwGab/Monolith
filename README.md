@@ -46,8 +46,8 @@ Todo o código fica isolado dentro da pasta `Launcher/`:
 - `tests/` — suíte automatizada (`unittest`)
 - `web/` — frontend sem etapa de build:
   - `index.html`, `styles.css` (importa os módulos de `css/`)
-  - `js/` — módulos da interface (`main.js`, `api.js`, `state.js`, `sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`, `theme-16bit.js`, `pages-16bit.js`, `stage-16bit.js`, `scene-16bit.js`, `theme-8bit.js`, `stage-8bit.js`, `covers-8bit.js`, `art-8bit.js`, `start-8bit.js`, `theme-monolith.js`, `hall-monolith.js`, `arrow-keys.js`)
-  - `icons.js`, `sounds.js`, `boot.js`, `gamepad.js` — ícones SVG, sons, intro de abertura e navegação por controle
+  - `js/` — módulos da interface (`main.js`, `api.js`, `state.js`, `sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`, `theme-16bit.js`, `pages-16bit.js`, `stage-16bit.js`, `scene-16bit.js`, `start-16bit.js`, `theme-8bit.js`, `stage-8bit.js`, `covers-8bit.js`, `art-8bit.js`, `start-8bit.js`, `theme-monolith.js`, `hall-monolith.js`, `arrow-keys.js`)
+  - `icons.js`, `sounds.js`, `boot.js`, `gamepad.js` — ícones SVG, sons, tela de início e navegação por controle
   - `assets/`, `icon.png`, `favicon.ico`, `favicon.svg` — emblemas e ícones da janela
 - `assets/` — ícone oficial (`monolith.svg`, `monolith.png` e `monolith.ico`)
 - `tools/render_icons.py` — ferramenta de desenvolvimento onde fica o desenho do ícone; gera todos os arquivos de ícone (requer Chrome/Edge e Pillow)
