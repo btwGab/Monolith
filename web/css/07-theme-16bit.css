@@ -17,6 +17,7 @@
 
 /* Helpers that only make sense in some themes */
 :root:not([data-theme="16bit"]) .only-16bit:not(.only-8bit) { display: none; }
+:root:not([data-theme="canais"]) .only-canais:not(.only-8bit) { display: none; }
 .stats-key,
 .top-game-blocks {
   display: none;

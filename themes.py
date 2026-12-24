@@ -45,6 +45,17 @@ THEMES = [
             {"id": "amber", "name": "Âmbar", "swatch": ["#542d0a", "#170c03", "#ffd587"]},
         ],
     },
+    {
+        "id": "canais",
+        "name": "Canais",
+        "description": "Uma parede de TVs, com cada jogo em um canal",
+        "colors": [
+            {"id": "porcelain", "name": "Porcelana", "swatch": ["#ffffff", "#e6ecef", "#0b8396"]},
+            {"id": "peach", "name": "Pêssego", "swatch": ["#fffdfb", "#f6e4d9", "#c4472f"]},
+            {"id": "mint", "name": "Menta", "swatch": ["#fdfffe", "#dcefe4", "#157a56"]},
+            {"id": "night", "name": "Sala de noite", "swatch": ["#3a465e", "#1d2433", "#7cc4ff"]},
+        ],
+    },
 ]
 
 DEFAULT_THEME = THEMES[0]["id"]

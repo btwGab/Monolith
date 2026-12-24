@@ -63,8 +63,8 @@ flowchart LR
 
 ### 3.1 Grafo de Dependências (Sem Ciclos)
 - **Backend Python**: `presets / covers / saves_media` → `storage` → `scanner` → `installer` → `server` → `launch.pyw`.
-- **Frontend ES Modules (zero build step)**: `icons.js / sounds.js / boot.js` → `js/state.js` → `js/api.js` → módulos de tela (`sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`), temas (`scene-16bit.js` → `stage-16bit.js` → `pages-16bit.js` → `start-16bit.js` → `theme-16bit.js`; `art-8bit.js` → `covers-8bit.js` → `stage-8bit.js` → `start-8bit.js` → `theme-8bit.js`; `hall-monolith.js` → `theme-monolith.js`; os três usam `arrow-keys.js`) → `js/main.js` (orquestrador + registro `nav.*` para evitar importações circulares).
-- **CSS em Cascata Ordenada**: `web/styles.css` importa os 9 módulos em `web/css/` na ordem exata de cascata; o `server.py` envia `Cache-Control: no-store` para `.html`, `.js`, `.css` e `.svg` (eliminando query strings `?v=` manuais).
+- **Frontend ES Modules (zero build step)**: `icons.js / sounds.js / boot.js` → `js/state.js` → `js/api.js` → módulos de tela (`sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`), temas (`scene-16bit.js` → `stage-16bit.js` → `pages-16bit.js` → `start-16bit.js` → `theme-16bit.js`; `art-8bit.js` → `covers-8bit.js` → `stage-8bit.js` → `start-8bit.js` → `theme-8bit.js`; `hall-monolith.js` → `theme-monolith.js`; `scene-canais.js` → `stage-canais.js` → `wall-canais.js`, `channel-canais.js`, `pages-canais.js`, `start-canais.js` → `theme-canais.js`; os quatro usam `arrow-keys.js`, e o sorteio de cenário por gênero, `sceneryOf`, vem de `scene-16bit.js`) → `js/main.js` (orquestrador + registro `nav.*` para evitar importações circulares).
+- **CSS em Cascata Ordenada**: `web/styles.css` importa os 10 módulos em `web/css/` na ordem exata de cascata; o `server.py` envia `Cache-Control: no-store` para `.html`, `.js`, `.css` e `.svg` (eliminando query strings `?v=` manuais).
 
 ### 3.2 Ciclo de Vida da Execução
 1. **Inicialização silenciosa**: o usuário abre `Monolith.vbs` (ou o atalho gerado por `Criar Atalho.bat`), que dispara `pythonw launch.pyw` sem exibir janela de console (se `pythonw` não estiver no `PATH`, tenta `pyw`; se nenhum existir, exibe um aviso pedindo a instalação do Python 3).
@@ -110,12 +110,13 @@ flowchart LR
 | `tools/render_icons.py` | Ferramenta de desenvolvimento (não usada pelo app) onde fica a geometria do ícone (`build_svg`, `FACET_HALF_WIDTH`): gera `assets/monolith.svg`, `monolith.png`, `monolith.ico`, `web/favicon.ico`, `web/icon.png` e `web/favicon.svg`; `--preview` gera só uma folha de prévia. Requer Chrome/Edge e Pillow |
 | `tools/render_pixel_font.py` | Ferramenta de desenvolvimento (não usada pelo app): desenha a fonte pixel própria do tema Cartucho 16-bit, com acentos do português, e grava `web/fonts/`. Só biblioteca padrão |
 | `tools/render_8bit_font.py` | O mesmo para a letra quadrada do tema Portátil 8-bit (`monolith-8bit.ttf`). Usa o gravador de TrueType do arquivo acima |
+| `tools/render_round_font.py` | O mesmo para a letra redonda do tema Canais (`monolith-redonda-500.ttf` e `-700.ttf`) |
 
 #### Frontend Web (`Launcher/web/`)
 | Arquivo | Responsabilidade |
 | :--- | :--- |
 | `index.html` | Shell principal, overlay da tela de início, barra superior, sidebar, modais e lightbox |
-| `styles.css` | Ponto de entrada CSS que importa os 9 módulos ordenados em `web/css/` |
+| `styles.css` | Ponto de entrada CSS que importa os 10 módulos ordenados em `web/css/` |
 | `css/01-base-shell.css` | Tokens-base do tema Monolith e suas cores (`graphite`, `oled`, `steam`, `retro`), densidade de cards, topbar, sidebar e botões |
 | `css/02-game-page.css` | Hero da Página do Jogo, galeria de screenshots/lightbox, painel de saves, HUD do controle e modal de Aparência |
 | `css/03-library-lists.css` | Prateleiras da Home, cards de capa e tela Minhas Listas |
@@ -125,11 +126,12 @@ flowchart LR
 | `css/07-theme-16bit.css` | Tema **Cartucho 16-bit** completo, todo dentro de `:root[data-theme="16bit"]` (CSS aninhado), com as cores do tema no fim do arquivo; fora disso ficam só a fonte, o cartão do tema em Aparência e o que os outros temas escondem (`.only-16bit`, `.stats-key`, `.top-game-blocks`) |
 | `css/08-theme-8bit.css` | Tema **Portátil 8-bit** completo, todo dentro de `:root[data-theme="8bit"]`: primeiro zera a aparência herdada, depois monta as telas com 4 tons. As cores ficam no fim do arquivo |
 | `css/09-theme-monolith.css` | Tema **Monolith**, todo dentro de `:root[data-theme="monolith"]`: palco do salão, telas rearranjadas, capas sobre vidro, botões e diálogos. As cores do salão (`--hall-ground`, `--hall-haze`, `--hall-stone`) ficam no início |
-| `fonts/` | Fontes próprias: `monolith-pixel-400.ttf` e `monolith-pixel-700.ttf` (16-bit, `tools/render_pixel_font.py`) e `monolith-8bit.ttf` (8-bit, `tools/render_8bit_font.py`) |
+| `css/10-theme-canais.css` | Tema **Canais** completo, todo dentro de `:root[data-theme="canais"]`: zera a aparência herdada, monta painel, parede, canal e as outras páginas, e termina com a tela de início e as cores |
+| `fonts/` | Fontes próprias: `monolith-pixel-400.ttf` e `monolith-pixel-700.ttf` (16-bit, `tools/render_pixel_font.py`) e `monolith-8bit.ttf` (8-bit, `tools/render_8bit_font.py`), `monolith-redonda-500.ttf` e `monolith-redonda-700.ttf` (Canais, `tools/render_round_font.py`) |
 | `icons.js` | Biblioteca própria de 31 ícones vetoriais geométricos em SVG (zero emojis) + `LEGACY_ICON_MAP`, que converte emojis/símbolos antigos salvos em `state.json` para as chaves vetoriais |
 | `assets/` | Emblemas vetoriais dedicados (`emblem-trophy.svg`, `emblem-gamepad.svg`) |
 | `favicon.ico`, `favicon.svg`, `icon.png` | Ícones da janela/aba do aplicativo, gerados por `tools/render_icons.py`; o `favicon.svg` (variante com a face de luz mais larga para 16 a 32 px) também é o ícone da barra superior |
-| `sounds.js` | Sintetizador Web Audio API sem arquivos MP3 externos (perfis `Switch`, `PS5`, `Desligado` + acorde de boot), os sons do tema Cartucho 16-bit (com eco), os três canais do tema Portátil 8-bit (`CHIP_NOTES` melodia, `CHIP_BASS` grave, `CHIP_HITS` ruído) e os tons do salão do tema Monolith (`HALL_TONES`) |
+| `sounds.js` | Sintetizador Web Audio API sem arquivos MP3 externos (perfis `Switch`, `PS5`, `Desligado` + acorde de boot), os sons do tema Cartucho 16-bit (com eco), os três canais do tema Portátil 8-bit (`CHIP_NOTES` melodia, `CHIP_BASS` grave, `CHIP_HITS` ruído), os tons do salão do tema Monolith (`HALL_TONES`) e os do tema Canais (`TV_TONES` notas, `TV_STATIC` chiado) |
 | `boot.js` | Tela de início: quando aparece, o que a faz sair (clique, tecla ou controle) e o cache instantâneo em `localStorage`. Desenha a do tema Monolith (~2,5s; a animação fica em `css/06-stats-hof-boot.css`); os outros temas desenham a sua com `MonolithBoot.use(tema, { start, leave })` |
 | `gamepad.js` | Navegação espacial 2D via Web Gamepad API com HUD discreto e atalhos de controle. Expõe `window.MonolithPad` para os temas de console usarem a mesma navegação nas setas do teclado; `MonolithPad.intercept` deixa uma tela (o mapa, a tela título) receber os comandos antes |
 | `js/state.js` | Estado compartilhado (`state`), referências DOM (`els`), helpers de ícones e registro `nav` |
@@ -146,12 +148,19 @@ flowchart LR
 | `js/scene-16bit.js` | Desenhos do tema 16-bit em pixels, sem DOM: cenários, horas do dia, mascote, cartucho, baú, cristal e tocha |
 | `js/theme-monolith.js` | Comportamento do tema Monolith: o que fica no salão em cada tela, Jogar, sorteio, jogo zerado e comandos. Parado nos outros temas |
 | `js/hall-monolith.js` | O salão em 3D (`SlabHall`): monólitos, luz, reflexos e poeira em WebGL2 puro, sem bibliotecas |
-| `js/arrow-keys.js` | Setas, `Enter` e `Esc` nos três temas |
+| `js/arrow-keys.js` | Setas, `Enter` e `Esc` em todos os temas |
 | `js/art-8bit.js` | Desenhos do tema Portátil 8-bit em 4 tons: mascote, cenários, horta, façanhas e letreiro |
 | `js/covers-8bit.js` | Capas e medalhas em pixels do tema Portátil 8-bit, e a passagem dos tons para as cores |
 | `js/stage-8bit.js` | Telas vivas do tema Portátil 8-bit: palco do Início, níveis, façanhas, horta, vitrine de medalhas, faixas das outras páginas e efeitos de tela cheia |
 | `js/start-8bit.js` | Tela de início do tema Portátil 8-bit (quem decide quando ela aparece é o `boot.js`) |
 | `js/theme-8bit.js` | Junta as peças do tema Portátil 8-bit: item escolhido, caixa de texto, ficha do jogo, transições, sorteio, teclado e tempo sem uso. Parado nos outros temas |
+| `js/theme-canais.js` | Junta as peças do tema Canais: painel da frente, visor, linha do topo, guia, troca de páginas, sorteio e comandos. Parado nos outros temas |
+| `js/wall-canais.js` | A parede de TVs: páginas, escolha do aparelho e chiado |
+| `js/channel-canais.js` | Página do jogo do tema Canais: a TV que cresce até a tela cheia, o zapping, Jogar e zerar |
+| `js/pages-canais.js` | Hall da Fama (vitrine de TVs) e Estatísticas (previsão do tempo) do tema Canais |
+| `js/start-canais.js` | Tela de início do tema Canais: a TV na sala escura |
+| `js/stage-canais.js` | Peças comuns do tema Canais: relógio único das animações, número dos canais, aparelhos e selos |
+| `js/scene-canais.js` | Desenhos do tema Canais por código: cenários, chiado e céu da previsão |
 | `js/modals.js` | Modais de List Picker, Editor de Listas, Integrar Emulador, Criar Console e Aparência |
 | `js/main.js` | Ponto de entrada (`<script type="module">`), navegação entre abas, tilt 3D, atalhos globais e heartbeat |
 
@@ -200,12 +209,12 @@ Preferências em `settings` (com valores padrão):
 | `fullscreen` | `defaultFullscreen` do config (`true`) | Iniciar jogos em tela cheia |
 | `autoFetchCovers` | `true` | Buscar capas automaticamente |
 | `autoBackupSaves` | `true` | Backup automático de saves ao fechar o jogo |
-| `theme` | `monolith` | Tema do app: `monolith`, `16bit` ou `8bit` (lista em `themes.py`) |
+| `theme` | `monolith` | Tema do app: `monolith`, `16bit`, `8bit` ou `canais` (lista em `themes.py`) |
 | `colors` | primeira cor de cada tema | Cor escolhida em cada tema, por exemplo `{"monolith": "graphite", "16bit": "steam"}`. Para mudar, `POST /api/settings` com `color`, que vale para o tema ativo |
 | `cardSize` | `md` | Tamanho dos cards: `sm` (P), `md` (M) ou `lg` (G) |
 | `uiSound` | `switch` | Perfil de som: `switch`, `ps5` ou `off` |
 | `uiSoundVolume` | `0.45` | Volume dos sons (ajustável de 5% a 100%) |
-| `cover3dEffect` | `true` | Efeito 3D e brilho holográfico nas capas (sem efeito nos temas `16bit` e `8bit`) |
+| `cover3dEffect` | `true` | Efeito 3D e brilho holográfico nas capas (sem efeito nos temas `16bit`, `8bit` e `canais`) |
 | `crtLines` | `false` | Linhas de TV sobre a tela (só no tema `16bit`) |
 | `pixelCoversColor` | `false` | Todas as capas em pixels com cor, e não só a escolhida (só no tema `8bit`) |
 | `bootIntro` | `true` | Tela de início ao abrir e após 3 minutos sem uso, em todos os temas. A antiga `titleScreen`, só do 16-bit, é convertida para esta ao carregar |
@@ -235,6 +244,9 @@ Cada tema tem a sua, com as mesmas regras (`boot.js`):
 
 **Tema Portátil 8-bit** (`js/start-8bit.js`):
 - Ocupa só a tela do aparelho, com a moldura à vista. O logotipo desce como em um console sendo ligado e surge a cena: noite, monólito aceso, mascote, letreiro e uma linha com jogos, medalhas e nível. Ao apertar algo, o mascote corre para dentro da luz, o clarão toma a tela e o app abre em blocos. Na volta após 3 minutos, vem sem o logotipo.
+
+**Tema Canais** (`js/start-canais.js`):
+- Uma TV antiga em uma sala escura, com a hora no videocassete. Ela liga sozinha após 4,5 s e o nome do Monolith passeia pela tela, batendo nas bordas; no canto exato, comemora. Ao apertar algo, a câmera entra na TV, um clarão toma a tela e os aparelhos da parede ligam.
 
 ### 5.2 Biblioteca (Estilo Cliente Desktop)
 - **Barra Lateral Esquerda fixa**:
@@ -323,7 +335,7 @@ Busca em cascata com cache local, travas por jogo (`COVER_FETCH_LOCKS`) para evi
     - `Select / View` volta ao Início da Biblioteca; `Start / Menu` leva o foco ao botão **JOGAR**.
   - HUD discreto no rodapé exibido somente com controle ativo; anel de foco branco (não verde, que é reservado ao jogo em execução), ocultado automaticamente ao mexer o mouse.
 - **Áudio Sintetizado (`sounds.js`)**:
-  - 3 perfis: **Switch** (cliques táteis e pops), **PS5** (acordes vítreos suaves) e **Desligado**. No tema Portátil 8-bit, os dois primeiros viram som de console de bolso (onda quadrada, grave e ruído); o volume e **Desligado** continuam valendo.
+  - 3 perfis: **Switch** (cliques táteis e pops), **PS5** (acordes vítreos suaves) e **Desligado**. No tema Portátil 8-bit, os dois primeiros viram som de console de bolso (onda quadrada, grave e ruído); o volume e **Desligado** continuam valendo. O tema Canais também tem sons próprios (cliques de botão, chiado e notas suaves), iguais nos dois perfis.
   - Controle de volume (`5%` a `100%`) e botão de teste no modal de Aparência.
 
 ---
@@ -350,6 +362,7 @@ A lista de temas e cores fica só em `themes.py`: ela valida o que o servidor ac
 | **Monolith** *(padrão)* | `monolith` | Salão escuro em 3D, com os jogos em monólitos de vidro que iluminam o ambiente com a cor da capa |
 | **Cartucho 16-bit** | `16bit` | Console de 16 bits: carcaça de plástico, botões moldados, fonte pixel e capas em cartuchos (dourados nos jogos zerados) |
 | **Portátil 8-bit** | `8bit` | Tela de console de bolso em 4 tons, com palco, mascote, níveis, horta de estatísticas e vitrine de medalhas |
+| **Canais** | `canais` | Tema claro: uma parede de TVs, com cada jogo em um canal que tem cenário animado próprio |
 
 Cores do Monolith e do Cartucho 16-bit:
 
@@ -369,6 +382,15 @@ Cores do Portátil 8-bit, sempre com 4 tons e uma moldura:
 | **Verde clássico** | `green` | Verde-escuro sobre verde-oliva claro, moldura cinza; a única tela clara |
 | **Cinza** | `gray` | Branco sobre preto, moldura grafite |
 | **Âmbar** | `amber` | Âmbar sobre marrom quase preto, moldura marrom |
+
+Cores do Canais:
+
+| Cor | Chave | Característica |
+| :--- | :--- | :--- |
+| **Porcelana** | `porcelain` | Branco com azul-petróleo *(padrão)* |
+| **Pêssego** | `peach` | Rosado claro com vermelho-tijolo |
+| **Menta** | `mint` | Verde bem claro com verde-escuro |
+| **Sala de noite** | `night` | A única escura: azul-noite com azul-claro |
 
 No Cartucho 16-bit, cada cor só redefine a lista de papéis no início de `07-theme-16bit.css` (`--shell` carcaça, `--bay` área principal, `--cart` cartucho, `--accent` botões, e seus tons). O dourado dos zerados e as cores dos botões A, B, X e Y são iguais em todas.
 
@@ -420,6 +442,21 @@ A janela é um console de bolso, e um mascote (um prisma de cachecol) vive dentr
 - **Efeitos**: ao zerar, uma tela cheia mostra a medalha caindo (4 s, ou até apertar algo). **Jogar** fecha a tela em espiral, em paralelo à abertura do emulador. A página nova surge tom por tom, exceto com mais de 300 capas. O sorteio passa capas e nomes até parar.
 - **Relógio único**: tudo se mexe em passos de 110 ms (`startClock8`), só no que está visível, e para com a janela escondida ou com um jogo aberto em primeiro plano.
 - **Limites**: a fonte só é usada em 16, 24, 32 e 48px, e textos longos continuam em Segoe UI. As cores das prateleiras não aparecem. Com *movimento reduzido* no Windows, não há animações.
+
+#### Tema Canais
+Cada jogo é um canal, e a página de um jogo é a TV dele em tela cheia.
+
+- **Painel da frente**: a barra de abas fica embaixo, como o painel de um aparelho, com um visor que mostra o canal e o nome do item escolhido. O botão de energia chama a tela de início. A barra lateral vira a linha do topo; a árvore de consoles e listas abre no **Guia**.
+- **Canais**: o número vem da ordem de consoles e jogos da barra lateral (`lineupTv`), então muda se ela for reordenada. Nada novo é salvo. Digitar o número escolhe o canal; número sem jogo mostra *Canal vazio*.
+- **Parede**: aparelhos em páginas, com quantidade definida pela janela e pelo **Tamanho dos cards**. Só existem no documento a página atual e as vizinhas, para bibliotecas grandes custarem o mesmo. Setas, roda do mouse e `PageUp`/`PageDown` trocam a página.
+- **Escolha e chiado**: ao escolher um aparelho, a imagem chia e o cenário começa a se mexer. Com o mouse, só depois de 90 ms parado sobre ele (`REST_MS`). Todo aparelho que deixa de ser o escolhido passa por `putOut`, que devolve a imagem parada e a capa; sem isso, o chiado fica preso.
+- **Página do jogo**: o aparelho cresce até ocupar a tela, com a ficha no terço de baixo. As setas para os lados trocam de canal. Anotações e prints ficam ao rolar.
+- **Zerados**: aparelho dourado com selo na parede e moldura dourada no canal. Zerar solta uma chuva dourada.
+- **Jogar**: o canal vira um clarão com o nome do jogo, em paralelo à abertura do emulador. **Sortear jogo** passa por vários canais até parar.
+- **Hall da Fama**: vitrine com uma TV para cada jogo, por console e depois por nome. Os não zerados mostram barras de cores e um "?".
+- **Estatísticas**: previsão do tempo da semana, em que mais tempo jogado é mais sol. O tempo por console vira termômetros.
+- **Relógio único**: um só `requestAnimationFrame` (`paintingTv`), que para com um jogo aberto e o Monolith em segundo plano. Com *movimento reduzido* no Windows, não há animações.
+- **Limites**: não usa logos nem nomes de marcas no visual do tema. As prateleiras do Início dão lugar à parede; os jogos das listas ficam em **Minhas listas** e no Guia.
 
 ### 6.3 Cor Semântica e Microinterações
 - **Ação Primária (Jogar)**: botão branco, o mais forte da tela. O verde (`#22c55e`) fica reservado ao jogo aberto (botão *Jogando*, ponto pulsante, selo `JOGANDO`); ações como abrir emulador, sortear jogo, backup e salvar usam botões neutros.
@@ -490,13 +527,14 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 | Regra de detecção de saves ou prints | `saves_media.py` |
 | Novo ícone vetorial da interface | `web/icons.js` (`ICONS`) |
 | Ícone do aplicativo | Editar `build_svg` / `FACET_HALF_WIDTH` em `tools/render_icons.py` e rodar `python Launcher/tools/render_icons.py` (use `--preview` para conferir antes); se a geometria mudar, ajustar também o SVG da tela de início em `web/index.html` (`#boot-intro`) |
-| Tela de início | Regras em `web/boot.js`. Monolith: `web/index.html` (`#boot-intro`) e `web/css/06-stats-hof-boot.css` (seção *MONOLITH BOOT INTRO*). Outros temas: `web/js/start-16bit.js` e `web/js/start-8bit.js` |
+| Tela de início | Regras em `web/boot.js`. Monolith: `web/index.html` (`#boot-intro`) e `web/css/06-stats-hof-boot.css` (seção *MONOLITH BOOT INTRO*). Outros temas: `web/js/start-16bit.js`, `web/js/start-8bit.js` e `web/js/start-canais.js` |
 | Nova rota da API | `server.py` (`do_GET` ou o dicionário `routes` em `do_POST`) e `web/js/api.js` (`apiGet` / `apiPost`) |
 | Regras de acesso à API (origem, host, Content-Type) | `server.py` (`_request_rejection`, `_allowed_hosts`) |
 | Tokens visuais (cores, superfícies, aresta de luz, fonte de títulos) | `web/css/01-base-shell.css` (`:root`: `--surface`, `--surface-2`, `--hair`, `--seam`, `--seam-h`, `--font-display`; cores do tema em `:root[data-theme="monolith"][data-color=...]`) |
 | Tema Monolith | Visual em `web/css/09-theme-monolith.css`; telas e animações em `web/js/theme-monolith.js`; luz, vidro e reflexos nos shaders de `hall-monolith.js`. O tema move os elementos já prontos da página: mudou o Início, a página do jogo ou as Estatísticas? Conferir `layoutHome`, `layoutGame` e `layoutStats` |
 | Tema Cartucho 16-bit | Visual em `web/css/07-theme-16bit.css`; telas e animações em `web/js/theme-16bit.js` e `pages-16bit.js`; desenhos em `scene-16bit.js`; letras em `tools/render_pixel_font.py`. O tema move os elementos já prontos da página: mudou o Início, a página do jogo ou as Estatísticas? Conferir `layoutHomeHero`, `layoutGamePage` e `layoutResults16` |
 | Tema Portátil 8-bit | Visual em `web/css/08-theme-8bit.css`; telas em `web/js/stage-8bit.js`, desenhos em `web/js/art-8bit.js`, ligação em `web/js/theme-8bit.js`; letras em `tools/render_8bit_font.py`. Tela ou botão novo sai sem estilo por causa do reset no início do CSS: dar um estilo a ele ali. Mudou a página do jogo? Conferir `layoutGamePage` |
+| Tema Canais | Visual em `web/css/10-theme-canais.css`; ligação em `web/js/theme-canais.js` (`mount` é chamado a cada tela nova), telas em `wall-`, `channel-` e `pages-canais.js`, desenhos em `scene-canais.js`; letras em `tools/render_round_font.py`. O CSS começa com um reset: tela ou botão novo precisa de estilo ali. Mudou a página do jogo? Conferir `layoutChannelTv` |
 | Animação de tema ao jogar ou sortear | Incluir a função em `nav.launchEffects` ou `nav.rouletteEffects` (`js/state.js`); cada uma confere se o seu tema está ativo |
 | Nova cor de um tema | Entrada em `themes.py` e bloco `:root[data-theme="..."][data-color="..."]` no CSS do tema. O cartão em Aparência aparece sozinho |
 | Novo tema | Entrada em `themes.py` e um arquivo `web/css/0N-theme-<id>.css` com tudo dentro de `:root[data-theme="<id>"]`, importado em `web/styles.css`; o desenho do cartão fica em `.theme-preview[data-preview="<id>"]` |

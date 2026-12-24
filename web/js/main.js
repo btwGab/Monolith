@@ -11,6 +11,7 @@ import { renderEmulatorsView, renderManageView } from "./emulators-manage.js";
 import { pickRandomGame, renderHallOfFameView, renderStatsView, openHofModal, closeHofModal } from "./stats.js";
 import { initTheme16 } from "./theme-16bit.js";
 import { initTheme8 } from "./theme-8bit.js";
+import { initThemeTv } from "./theme-canais.js";
 import { initThemeMonolith } from "./theme-monolith.js";
 import {
   openListPickerModal, closeListPickerModal, renderListPickerItems,
@@ -371,5 +372,6 @@ setInterval(async () => {
 
 initTheme16();
 initTheme8();
+initThemeTv();
 initThemeMonolith(); // last: it leaves alone the hooks another theme has just set
 loadLibrary(false);

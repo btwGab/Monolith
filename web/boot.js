@@ -2,7 +2,8 @@
  * app is left alone. This file draws the one of the Monolith theme (~2.5s): the prism and its
  * reflection meet on a mirrored floor, then the light seam runs down the front edge (with a subtle
  * chord) and the wordmark is revealed. On the way out the seam opens the dark like a door.
- * The other themes draw their own, in js/start-16bit.js and js/start-8bit.js.
+ * The other themes draw their own, in js/start-16bit.js, js/start-8bit.js and
+ * js/start-canais.js.
  * Preferences are cached in localStorage so it can decide instantly on first paint, before the
  * library/settings finish loading from the server.
  */
@@ -35,7 +36,7 @@
   let audioTimer = null;
   let running = false;
   let gate = ""; // the theme whose start screen is up; empty when there is none
-  const OWN = ["16bit", "8bit"]; // themes that draw their own
+  const OWN = ["16bit", "8bit", "canais"]; // themes that draw their own
   const drawn = {}; // the ones already loaded: { start(idle), leave(done) }
   let open = false; // its door is already showing the page
 

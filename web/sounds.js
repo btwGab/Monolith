@@ -166,6 +166,26 @@
     gold: [523.3, 659.3, 784, 1046.5, 1318.5].map((f, i) => [f, f, 1.2, 0.09, i * 0.2]),
   };
 
+  // The Canais theme: soft bubbles and little bells. Each one: [frequency, end frequency, seconds, gain, start, wave]
+  const bells = (freqs, gap, dur, gain) => freqs.map((f, i) => [f, f, dur, gain, i * gap]);
+  const TV_TONES = {
+    move: [[560, 780, 0.09, 0.11, 0]],
+    page: [[420, 640, 0.13, 0.13, 0], [620, 900, 0.13, 0.11, 0.06]],
+    select: [[660, 990, 0.1, 0.11, 0]],
+    back: [[700, 420, 0.16, 0.13, 0]],
+    tab: [[480, 480, 0.1, 0.13, 0, "triangle"], [960, 960, 0.22, 0.07, 0.02]],
+    toggle: [[620, 740, 0.08, 0.12, 0]],
+    open: bells([523, 659, 784, 1047], 0.07, 0.5, 0.11),
+    zap: [[330, 330, 0.1, 0.09, 0.18, "triangle"]],
+    nosignal: [[200, 140, 0.22, 0.15, 0, "triangle"]],
+    play: [[392, 392, 0.2, 0.13, 0], [587, 587, 0.2, 0.13, 0.12], [784, 784, 0.7, 0.15, 0.24]],
+    gold: bells([659, 784, 988, 1319, 1568], 0.1, 0.9, 0.11),
+    corner: bells([784, 988, 1175], 0.08, 0.6, 0.09),
+    power: [[90, 50, 0.25, 0.4, 0], [2400, 5200, 0.4, 0.026, 0.05]],
+  };
+  // The static: [seconds, gain, frequency]
+  const TV_STATIC = { open: [0.18, 0.11, 2600], zap: [0.24, 0.28, 2600], nosignal: [0.3, 0.22, 1200], power: [0.5, 0.26, 3800] };
+
   function play(kind = "select") {
     const c = ensureCtx();
     if (!c) return;
@@ -188,6 +208,14 @@
           out.gain.value = masterVolume * 0.16;
           out.connect(c.destination);
           noise16(c, dur, gain, freq, 0.6, at, out);
+        }
+      } else if (theme === "canais") {
+        for (const [freq, endFreq, dur, gain, delay, type] of TV_TONES[kind] || []) tone(c, { type, freq, endFreq, dur, gain, delay });
+        if (TV_STATIC[kind]) {
+          const out = c.createGain();
+          out.gain.value = masterVolume;
+          out.connect(c.destination);
+          noise16(c, ...TV_STATIC[kind], 0.6, 0, out);
         }
       } else if (HALL_TONES[kind]) {
         for (const [freq, endFreq, dur, gain, delay] of HALL_TONES[kind]) tone(c, { freq, endFreq, dur, gain, delay });

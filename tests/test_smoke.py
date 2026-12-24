@@ -225,6 +225,18 @@ class MonolithBackendTests(unittest.TestCase):
         self.assertEqual(settings["colors"]["8bit"], "night")
         self.assertTrue(settings["pixelCoversColor"])
 
+    def test_canais_theme_settings(self):
+        self.h.post_json("/api/settings", {"theme": "canais"})
+        self.assertEqual(self.h.last_status, 200)
+        server.APP.refresh()
+        settings = server.APP.library["settings"]
+        self.assertEqual(settings["theme"], "canais")
+        self.assertEqual(settings["colors"]["canais"], "porcelain")
+
+        # A color of another theme is not accepted
+        self.h.post_json("/api/settings", {"color": "oled"})
+        self.assertEqual(server.APP.state["settings"]["colors"]["canais"], "porcelain")
+
     def test_each_theme_accepts_and_remembers_its_colors(self):
         for theme in themes.THEMES:
             self.h.post_json("/api/settings", {"theme": theme["id"]})
