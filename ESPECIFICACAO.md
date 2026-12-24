@@ -361,6 +361,7 @@ No Cartucho 16-bit, cada cor só redefine a lista de papéis no início de `07-t
 - **Página do jogo**: o monólito fica à direita e acompanha o mouse. Os textos ficam à esquerda; os dados e as últimas sessões, à direita. Um print definido como banner vira a parede do fundo do salão.
 - **Estatísticas**: cada dia é um pilar de luz com a altura do tempo jogado; passar por ele mostra o tempo e os jogos.
 - **Hall da Fama**: todos os jogos têm lugar, em ordem de console e depois alfabética. Os não zerados ficam com a capa borrada e um "?". Um jogo recém-zerado é revelado na primeira visita.
+- **Trocas**: monólitos entram e saem pelo piso, e nada abaixo dele é desenhado. Início e página do jogo dividem os mesmos monólitos; as outras telas começam com o salão vazio e os seus sobem em sequência. Quem está escondido surge já no lugar, sem atravessar os outros.
 - **Jogar**: o monólito vira de quina, a luz desce e abre uma porta até o jogo estar rodando. Corre em paralelo à abertura do emulador, sem atrasá-la.
 - **Sortear jogo**: a fila corre e para no sorteado. **Zerar**: uma luz dourada sobe pelo monólito.
 - **Desempenho**: metade dos quadros quando nada muda, e parado com um jogo aberto e o Monolith em segundo plano. Com *movimento reduzido* no Windows, não há animações.

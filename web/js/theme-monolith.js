@@ -193,10 +193,17 @@ function placeQueue(fast) {
   hall.place(list);
 }
 
+let standing = ""; // whose slabs are in the hall: the home and the game page share theirs
 function setScene() {
   if (!hall || !canvas.isConnected || !view) return;
   hall.fit();
   hall.goal = CAMERAS[view](canvas.clientWidth / Math.max(1, canvas.clientHeight));
+  const scene = view === "hof" || view === "stats" ? view : "games";
+  if (scene !== standing) {
+    standing = scene;
+    offsets = new Map();
+    hall.clear();
+  }
   hall.setWall(view === "game" ? getGameById(state.selectedGameId)?.bannerUrl || "" : "");
   if (view === "stats") placeDays();
   else if (view === "hof") placeHof();
@@ -215,6 +222,7 @@ function startHall() {
   canvas = el(`<canvas class="hall-m" aria-hidden="true"></canvas>`);
   try {
     hall = new SlabHall(canvas);
+    standing = "";
   } catch (err) {
     console.warn(`Monolith: sem o salão em 3D (${err.message})`);
     failures = 9;
@@ -846,7 +854,6 @@ function heroGame() {
   return current() || null;
 }
 
-let firstSight = true;
 function mount() {
   if (!isOn()) {
     if (mounted) unmount();
@@ -871,20 +878,12 @@ function mount() {
   }
   if (els.mainCanvas.contains(canvas)) return; // this page is already arranged
   const next = layoutPage(entering && !busy);
-  if (next && next !== "stats" && view === "stats") offsets = new Map();
   if (busy === "play" && next) return; // the page was drawn again under the animation
   const came = view;
   view = next;
   if (busy) return;
   setScene();
   if (view === "game" && came && came !== "game") sfx("rise");
-  if (firstSight && view) {
-    // the slabs rise from the floor one after another
-    firstSight = false;
-    let n = 0;
-    hall.step(0, true);
-    for (const s of hall.slabs.values()) if (!calm.matches && s.goal.rise) Object.assign(s, { rise: 0, lit: 0 }), (s.goal.riseRate = 4.2 - Math.min(2.4, n++ * 0.35));
-  }
 }
 
 function start() {
@@ -908,7 +907,6 @@ function unmount() {
   head = 0;
   offsets = new Map();
   lastCompleted = null;
-  firstSight = true;
   // Another theme may already be using these
   if (window.MonolithPad.intercept === takeInput) window.MonolithPad.intercept = null;
   if (nav.heroGame === heroGame) nav.heroGame = null;

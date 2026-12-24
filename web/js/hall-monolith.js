@@ -49,6 +49,7 @@ float traced(float e, float wide){
   return smoothstep(wide, wide*.4, e)*smoothstep(0., .12, trim*(size.x + size.y + .12) - at);
 }
 void main(){
+  if (height < 0.) discard;                         // the part still under the floor
   int f = int(face + .5);
   float y = uv.y;
   vec3 c = vec3(0.);
@@ -367,24 +368,39 @@ export class SlabHall {
     this.targets = { mirror: target(Math.ceil(w * 0.6), Math.ceil(h * 0.6)), light: target(w >> 1, h >> 1) };
   }
 
+  /** Empties the hall at once, for a page with another scene: what is placed next rises one after another. */
+  clear() {
+    this.slabs.clear();
+    Object.assign(this.cam, this.goal);
+    this.bare = true;
+  }
+
   /** list: [{key, x, z, rot, lit, seam, color, rise, ...}]. Slabs that leave the list sink into the floor. */
   place(list) {
     const seen = new Set();
+    const wave = (g) => (g.pillar ? (g.x - list[0].x) * 0.05 : Math.abs(g.x) * 0.055);
     for (const goal of list) {
       seen.add(goal.key);
       let s = this.slabs.get(goal.key);
       if (!s) {
-        s = { ...goal, via: null, rise: 0, lit: 0, seam: 0, trim: goal.trim || 0, open: goal.open ?? 1, draw: 1 };
+        s = { ...goal, via: null, rise: 0, lit: 0, seam: 0, trim: goal.trim || 0, open: goal.open ?? 1, draw: 1, delay: this.bare ? wave(goal) : 0.16 }; // room for the ones leaving
         this.slabs.set(goal.key, s);
       }
       const { via, ...rest } = goal;
+      if (s.rise < 0.05 && !s.pending && !(s.delay > 0)) {
+        // out of sight: it goes under its new place instead of crossing the others
+        if (goal.rise && Math.hypot(s.x - goal.x, s.z - goal.z) > 0.5) s.delay = goal.rate ? 0 : 0.16;
+        Object.assign(s, { x: goal.x, z: goal.z, rot: goal.rot });
+      }
       if (via && s.rise > 0.05) {
         s.pending = rest;
-        s.goal = { ...s.goal, ...via, rise: 0, lit: 0, seam: 0, rate: goal.rate, riseRate: goal.riseRate };
+        s.goal = { ...s.goal, ...via, rise: 0, lit: 0, seam: 0, rate: goal.rate, riseRate: goal.riseRate || 9 };
       } else if (s.pending) s.pending = rest;
+      else if (goal.rise === 0) s.goal = { ...rest, x: s.x, z: s.z, rot: s.rot, riseRate: 9 }; // sinks right where it is
       else s.goal = rest;
     }
-    for (const [key, s] of this.slabs) if (!seen.has(key)) (s.pending = null), (s.goal = { ...s.goal, rise: 0, lit: 0, seam: 0, gone: true });
+    for (const [key, s] of this.slabs) if (!seen.has(key)) (s.pending = null), (s.goal = { ...s.goal, rise: 0, lit: 0, seam: 0, riseRate: 9, gone: true });
+    this.bare = false;
   }
 
   step(dt, instant) {
@@ -398,6 +414,10 @@ export class SlabHall {
       const g = s.goal;
       const k = ease(g.rate || 6.5);
       for (const p of ["x", "z", "rot"]) s[p] = lerp(s[p], g[p], k);
+      if (s.delay > 0 && !instant && !g.gone) {
+        s.delay -= dt;
+        continue;
+      }
       s.rise = lerp(s.rise, g.rise ?? 1, ease(g.riseRate || 5));
       s.lit = lerp(s.lit, g.lit, ease(g.lit > s.lit ? 4.5 : 7));
       s.seam = lerp(s.seam, g.seam, ease(6));
