@@ -255,16 +255,44 @@ let frameId = 0;
 let lastFrame = 0;
 let touched = 0;
 const awake = () => (touched = performance.now());
-const bootPlaying = () => document.getElementById("boot-intro")?.classList.contains("boot-hidden") === false;
+const bootPlaying = () => Boolean(window.MonolithBoot?.covers());
+
+// ==================== START SCREEN (boot.js) ====================
+const IDLE_MS = 3 * 60 * 1000; // it comes back after this long without input
+let lastInput = performance.now();
+let warm = false;
+
+function restWhenIdle(now) {
+  if (state.runningGameIds.size || busy) lastInput = now; // the count starts when the game ends
+  if (now - lastInput < IDLE_MS || overlayOpen() || state.library?.settings?.bootIntro === false) return;
+  if (document.activeElement?.matches("input:not([type='checkbox']), textarea, select")) return;
+  window.MonolithPad?.blur();
+  window.MonolithBoot?.play({ idle: true });
+}
+
+/** The door opens: the slabs of the page rise behind it. */
+function onEnter() {
+  lastInput = performance.now();
+  if (!mounted) return;
+  standing = "";
+  setScene();
+  reveal([...(els.mainCanvas.querySelector(".stage-m :is(.home-hero-info, .gp-hero-info)")?.children || [])]);
+}
 
 function loop(now) {
   frameId = requestAnimationFrame(loop);
+  if (bootPlaying()) {
+    lastInput = lastFrame = now;
+    if (!warm && hall && now > 2600) warm = hall.render() || true; // the first drawing is slow: it happens while nobody sees it
+    return;
+  }
+  restWhenIdle(now);
   const still = now - touched;
   if (still > 2500 && now - lastFrame < 30) return; // nothing changing: half the frames are enough
   if (still > 1200 && calm.matches) return;
   const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000)); // the first frame may carry an older time
   lastFrame = now;
-  if (!hall || !canvas.isConnected || bootPlaying()) return;
+  if (!hall || !canvas.isConnected) return;
   if (els.mainCanvas.scrollTop > canvas.clientHeight) return;
   if (!busy && still > 2500 && state.runningGameIds.size && !document.hasFocus()) return; // someone is playing: leave the computer alone
   hall.step(dt, calm.matches);
@@ -939,6 +967,9 @@ export function initThemeMonolith() {
     if (!busy) setScene();
   }).observe(els.mainCanvas);
   wireArrowKeys(isOn);
+  const used = () => (lastInput = performance.now());
+  for (const type of ["pointermove", "pointerdown", "wheel", "keydown", "monolith:input"]) document.addEventListener(type, used, { capture: true, passive: true });
+  document.addEventListener("monolith:enter", onEnter);
   nav.launchEffects.push(launch);
   nav.rouletteEffects.push(startRaffle);
 }

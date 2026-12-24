@@ -132,6 +132,7 @@
   /** A screen may use the controls itself (the 16-bit map and title screen). Returns true when it did. */
   function takenByScreen(action) {
     document.dispatchEvent(new CustomEvent("monolith:input"));
+    if (window.MonolithBoot?.takesInput()) return true;
     return Boolean(window.MonolithPad.intercept?.(action));
   }
 

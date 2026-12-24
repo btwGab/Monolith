@@ -797,7 +797,7 @@
 }
 
 /* ==================== MONOLITH BOOT INTRO ==================== */
-html[data-boot="off"] #boot-intro {
+html[data-boot="off"] #boot-intro:not(.boot-forced) {
   display: none;
 }
 .boot-intro {
@@ -1021,7 +1021,163 @@ html[data-boot="off"] #boot-intro {
     transform: scaleX(1);
   }
 }
+/* Start screen (Monolith theme): the intro grows, stays breathing and waits for a key. On the way
+ * out the seam becomes a line of light as tall as the screen and the dark opens to both sides. */
+.boot-hint,
+.boot-slit,
+.boot-drop {
+  opacity: 0;
+}
+:root:not([data-theme="monolith"]) .only-monolith,
+:root[data-theme="monolith"] .not-monolith {
+  display: none !important;
+}
+.boot-gate {
+  --dark: radial-gradient(ellipse at 50% 45%, #131318 0%, #050506 62%, #000 100%);
+  background: none;
+}
+:root[data-color="oled"] .boot-gate { --dark: radial-gradient(ellipse at 50% 45%, #08080a 0%, #000 55%); }
+:root[data-color="steam"] .boot-gate { --dark: radial-gradient(ellipse at 50% 45%, #1c2a3b 0%, #0b1119 60%, #06090e 100%); }
+:root[data-color="retro"] .boot-gate { --dark: radial-gradient(ellipse at 50% 45%, #241a35 0%, #0d0914 60%, #06040a 100%); }
+.boot-gate::before,
+.boot-gate::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: calc(50% + 1px);
+  background: var(--dark) 0 0 / 100vw 100% no-repeat;
+}
+.boot-gate::before {
+  left: 0;
+}
+.boot-gate::after {
+  right: 0;
+  background-position: 100% 0;
+}
+.boot-gate .boot-stage {
+  z-index: 1;
+  gap: 2.6vh;
+}
+.boot-gate .boot-prism {
+  width: clamp(108px, 19.2vh, 230px);
+  height: clamp(180px, 32vh, 384px);
+}
+.boot-gate .boot-halo {
+  width: 58vh;
+  height: 58vh;
+  margin: -29vh 0 0 -29vh;
+}
+.boot-gate .boot-wordmark {
+  font-size: clamp(15px, 2.5vh, 30px);
+}
+.boot-gate .boot-line {
+  width: 30vh;
+}
+.boot-hint {
+  position: absolute;
+  top: calc(100% + 7vh);
+  white-space: nowrap;
+  font: 300 clamp(15px, 2.1vh, 25px) / 1.3 var(--font-display);
+  color: #c9c9d2;
+}
+.boot-gate.boot-run .boot-hint {
+  animation: bootHint 3.6s ease-in-out 2.5s infinite;
+}
+.boot-gate.boot-run .boot-halo {
+  animation: bootHalo 1.4s ease 1s forwards, bootBreathe 7.2s ease-in-out 2.5s infinite;
+}
+/* Every few seconds a drop of light runs down the seam and touches the floor */
+.boot-gate.boot-run .boot-drop {
+  animation: bootDrop 7.2s cubic-bezier(0.5, 0, 0.8, 0.6) 3.4s infinite;
+}
+.boot-gate.boot-run .boot-flash {
+  animation: bootFlash 0.95s ease-out 1.4s forwards, bootTouch 7.2s ease-out 3.4s infinite;
+}
+.boot-slit {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.boot-slit::before,
+.boot-slit::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: calc(50% - 1.5px);
+  width: 3px;
+  background: #fff;
+  box-shadow: 0 0 26px 5px rgba(226, 232, 240, 0.6);
+  transform-origin: 50% var(--seam-y, 45%);
+}
+.boot-gate.boot-leaving {
+  opacity: 1;
+}
+.boot-gate.boot-leaving .boot-slit {
+  opacity: 1;
+}
+.boot-gate.boot-leaving .boot-stage {
+  opacity: 0;
+  transform: none;
+  transition: opacity 0.26s ease-out;
+}
+.boot-gate.boot-leaving::before {
+  animation: bootDoorLeft 1s linear both;
+}
+.boot-gate.boot-leaving::after {
+  animation: bootDoorRight 1s linear both;
+}
+.boot-gate.boot-leaving .boot-slit::before {
+  animation: bootEdgeLeft 1s linear both;
+}
+.boot-gate.boot-leaving .boot-slit::after {
+  animation: bootEdgeRight 1s linear both;
+}
+@keyframes bootHint {
+  0%, 100% { opacity: 0; }
+  35%, 75% { opacity: 1; }
+}
+@keyframes bootBreathe {
+  0%, 100% { opacity: 0.62; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+@keyframes bootDrop {
+  0% { opacity: 1; transform: translateY(0); }
+  18% { opacity: 1; transform: translateY(34px); }
+  21%, 100% { opacity: 0; transform: translateY(48px); }
+}
+@keyframes bootTouch {
+  0%, 15% { opacity: 0.3; transform: scaleX(1.25); }
+  19% { opacity: 1; transform: scaleX(1.05); }
+  40%, 100% { opacity: 0.3; transform: scaleX(1.25); }
+}
+@keyframes bootDoorLeft {
+  0%, 26% { transform: translate3d(0, 0, 0); animation-timing-function: cubic-bezier(0.7, 0, 0.2, 1); }
+  100% { transform: translate3d(-101%, 0, 0); }
+}
+@keyframes bootDoorRight {
+  0%, 26% { transform: translate3d(0, 0, 0); animation-timing-function: cubic-bezier(0.7, 0, 0.2, 1); }
+  100% { transform: translate3d(101%, 0, 0); }
+}
+@keyframes bootEdgeLeft {
+  0% { transform: scaleY(var(--seam-k, 0.1)); animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); }
+  26% { transform: scaleY(1); animation-timing-function: cubic-bezier(0.7, 0, 0.2, 1); }
+  100% { transform: translate3d(-51vw, 0, 0) scaleY(1); }
+}
+@keyframes bootEdgeRight {
+  0% { transform: scaleY(var(--seam-k, 0.1)); animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); }
+  26% { transform: scaleY(1); animation-timing-function: cubic-bezier(0.7, 0, 0.2, 1); }
+  100% { transform: translate3d(51vw, 0, 0) scaleY(1); }
+}
 @media (prefers-reduced-motion: reduce) {
+  .boot-gate.boot-run .boot-hint { animation: none; opacity: 1; }
+  .boot-gate.boot-run .boot-halo { animation: bootHalo 0.01s forwards; }
+  .boot-gate.boot-run .boot-drop { animation: none; }
+  .boot-gate.boot-run .boot-flash { animation: bootFlash 0.01s forwards; }
+  .boot-gate.boot-leaving { opacity: 0; }
+  .boot-gate.boot-leaving .boot-slit { opacity: 0; }
+  .boot-gate.boot-leaving::before,
+  .boot-gate.boot-leaving::after { animation: none; }
   .boot-run .boot-body,
   .boot-run .boot-reflection,
   .boot-run .boot-seam,

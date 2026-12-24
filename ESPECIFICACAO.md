@@ -204,7 +204,7 @@ Preferências em `settings` (com valores padrão):
 | `crtLines` | `false` | Linhas de TV sobre a tela (só no tema `16bit`) |
 | `pixelCoversColor` | `false` | Todas as capas em pixels com cor, e não só a escolhida (só no tema `8bit`) |
 | `titleScreen` | `true` | Tela título ao abrir e após 3 minutos sem uso (só no tema `16bit`) |
-| `bootIntro` | `true` | Exibir a intro de abertura |
+| `bootIntro` | `true` | Exibir a intro de abertura; no tema `monolith`, a tela de início |
 
 ---
 
@@ -217,6 +217,7 @@ Preferências em `settings` (com valores padrão):
   3. O wordmark **MONOLITH** e uma linha luminosa se revelam.
 - **Performance garantida**: animações restritas a `transform` e `opacity` na GPU (`will-change`, `contain: strict` e `requestAnimationFrame` duplo no início do fade-out).
 - **Controle total**: clique ou qualquer tecla pula imediatamente; preferência `bootIntro` em *Aparência* com cache imediato em `localStorage` (se desligada, não pisca nem por 1 frame) e botão **Pré-visualizar intro**.
+- **Tela de início (só no tema Monolith)**: a mesma sequência, maior e no tom da cor escolhida, fica esperando com "Aperte qualquer tecla"; uma gota de luz desce pela fenda de tempos em tempos. Clique, tecla ou botão do controle entra: a fenda vira uma linha da altura da tela, o escuro se abre para os dois lados e, 300 ms depois, `boot.js` dispara `monolith:enter`, quando os monólitos sobem. Volta, sem som, após 3 minutos sem uso (a contagem não corre com jogo aberto, e ela não aparece com janela aberta ou campo de texto em foco). Nos outros temas a intro continua saindo sozinha.
 
 ### 5.2 Biblioteca (Estilo Cliente Desktop)
 - **Barra Lateral Esquerda fixa**:
