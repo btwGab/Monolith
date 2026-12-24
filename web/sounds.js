@@ -44,7 +44,26 @@
     tab: [[523, 0.05], [784, 0.07]],
     toggle: [[740, 0.05], [587, 0.06]],
     play: [[196, 0.06], [262, 0.06], [330, 0.06], [392, 0.06], [523, 0.06], [659, 0.06], [784, 0.2]],
-    medal: [[523, 0.09], [659, 0.09], [784, 0.09], [1047, 0.16], [784, 0.08], [1047, 0.3]],
+    medal: [[523, 0.09], [659, 0.09], [784, 0.09], [1047, 0.16], [784, 0.08], [1047, 0.12], [1175, 0.12], [1319, 0.4]],
+    swap: [[784, 0.04], [587, 0.05]],
+    level: [[587, 0.07], [740, 0.07], [880, 0.07], [1175, 0.14], [988, 0.07], [1175, 0.3]],
+    power: [[1319, 0.07], [1976, 0.55]],
+    start: [[392, 0.07], [523, 0.07], [659, 0.07], [784, 0.12], [659, 0.07], [784, 0.07], [1047, 0.4]],
+  };
+  // The other two voices: a triangle for the bass and noise for the hits.
+  // Bass: [frequency, start, seconds, end frequency]. Hits: [seconds, gain, frequency, start]
+  const CHIP_BASS = {
+    play: [[98, 0, 0.36, 196], [196, 0.36, 0.24]],
+    medal: [[131, 0, 0.27], [165, 0.27, 0.24], [196, 0.51, 0.12], [175, 0.63, 0.12], [131, 0.75, 0.45]],
+    level: [[147, 0, 0.21], [147, 0.21, 0.14], [98, 0.35, 0.07], [147, 0.42, 0.35]],
+    start: [[131, 0, 0.21], [98, 0.21, 0.12], [165, 0.33, 0.14], [131, 0.47, 0.45, 65]],
+    land: [[140, 0, 0.12, 50]],
+  };
+  const CHIP_HITS = {
+    play: [[0.05, 0.5, 5000, 0], [0.05, 0.5, 5000, 0.18], [0.22, 0.7, 1800, 0.36]],
+    medal: [[0.05, 0.5, 5000, 0], [0.05, 0.5, 5000, 0.27], [0.3, 0.6, 6000, 0.75]],
+    start: [[0.05, 0.5, 5000, 0], [0.05, 0.5, 5000, 0.21], [0.35, 0.6, 2400, 0.47]],
+    land: [[0.09, 0.8, 700, 0]],
   };
 
   // The 16-bit theme: soft waves and noise through an echo, like the sound chips of the time
@@ -86,7 +105,8 @@
     osc.stop(t0 + len + 0.02);
   }
 
-  function noise16(c, len, gain, freq, q = 0.8) {
+  /** Without an output of its own it goes through the echo of the 16-bit theme. */
+  function noise16(c, len, gain, freq, q = 0.8, at = 0, out = echoBus(c)) {
     const buf = c.createBuffer(1, Math.floor(c.sampleRate * len), c.sampleRate);
     const ch = buf.getChannelData(0);
     for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length);
@@ -98,8 +118,8 @@
     flt.frequency.value = freq;
     flt.Q.value = q;
     g.gain.value = gain;
-    src.connect(flt).connect(g).connect(echoBus(c));
-    src.start();
+    src.connect(flt).connect(g).connect(out);
+    src.start(c.currentTime + at);
   }
 
   // Each note: [frequency, start, length, gain, wave, end frequency]
@@ -150,11 +170,18 @@
         if (NOISES_16[kind]) noise16(c, ...NOISES_16[kind]);
         for (const n of NOTES_16[kind] || []) note16(c, ...n);
       } else if (theme === "8bit") {
-        // The 8-bit theme has one voice: a square wave. Each note is [frequency, seconds]
+        // The melody is a square wave, one note after the other: [frequency, seconds]
         let delay = 0;
         for (const [freq, dur] of CHIP_NOTES[kind] || []) {
           tone(c, { type: "square", freq, dur: dur + 0.02, gain: 0.09, delay });
           delay += dur;
+        }
+        for (const [freq, at, dur, endFreq = null] of CHIP_BASS[kind] || []) tone(c, { type: "triangle", freq, endFreq, dur, gain: 0.3, delay: at });
+        for (const [dur, gain, freq, at] of CHIP_HITS[kind] || []) {
+          const out = c.createGain();
+          out.gain.value = masterVolume * 0.16;
+          out.connect(c.destination);
+          noise16(c, dur, gain, freq, 0.6, at, out);
         }
       } else if (HALL_TONES[kind]) {
         for (const [freq, endFreq, dur, gain, delay] of HALL_TONES[kind]) tone(c, { freq, endFreq, dur, gain, delay });

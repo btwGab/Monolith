@@ -63,7 +63,7 @@ flowchart LR
 
 ### 3.1 Grafo de Dependências (Sem Ciclos)
 - **Backend Python**: `presets / covers / saves_media` → `storage` → `scanner` → `installer` → `server` → `launch.pyw`.
-- **Frontend ES Modules (zero build step)**: `icons.js / sounds.js / boot.js` → `js/state.js` → `js/api.js` → módulos de tela (`sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`), temas (`scene-16bit.js` → `stage-16bit.js` → `pages-16bit.js` → `theme-16bit.js`; `theme-8bit.js`; `hall-monolith.js` → `theme-monolith.js`; os três usam `arrow-keys.js`) → `js/main.js` (orquestrador + registro `nav.*` para evitar importações circulares).
+- **Frontend ES Modules (zero build step)**: `icons.js / sounds.js / boot.js` → `js/state.js` → `js/api.js` → módulos de tela (`sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`), temas (`scene-16bit.js` → `stage-16bit.js` → `pages-16bit.js` → `theme-16bit.js`; `art-8bit.js` → `covers-8bit.js` → `stage-8bit.js` → `start-8bit.js` → `theme-8bit.js`; `hall-monolith.js` → `theme-monolith.js`; os três usam `arrow-keys.js`) → `js/main.js` (orquestrador + registro `nav.*` para evitar importações circulares).
 - **CSS em Cascata Ordenada**: `web/styles.css` importa os 9 módulos em `web/css/` na ordem exata de cascata; o `server.py` envia `Cache-Control: no-store` para `.html`, `.js`, `.css` e `.svg` (eliminando query strings `?v=` manuais).
 
 ### 3.2 Ciclo de Vida da Execução
@@ -129,8 +129,8 @@ flowchart LR
 | `icons.js` | Biblioteca própria de 31 ícones vetoriais geométricos em SVG (zero emojis) + `LEGACY_ICON_MAP`, que converte emojis/símbolos antigos salvos em `state.json` para as chaves vetoriais |
 | `assets/` | Emblemas vetoriais dedicados (`emblem-trophy.svg`, `emblem-gamepad.svg`) |
 | `favicon.ico`, `favicon.svg`, `icon.png` | Ícones da janela/aba do aplicativo, gerados por `tools/render_icons.py`; o `favicon.svg` (variante com a face de luz mais larga para 16 a 32 px) também é o ícone da barra superior |
-| `sounds.js` | Sintetizador Web Audio API sem arquivos MP3 externos (perfis `Switch`, `PS5`, `Desligado` + acorde de boot), os sons do tema Cartucho 16-bit (com eco), os bipes do tema Portátil 8-bit (`CHIP_NOTES`) e os tons do salão do tema Monolith (`HALL_TONES`) |
-| `boot.js` | Sequência da intro de abertura (~2,5s + fade 0,56s; a animação em si fica em `css/06-stats-hof-boot.css`), acorde sincronizado com o acendimento da face de luz, cache instantâneo em `localStorage` e pulo por clique/tecla |
+| `sounds.js` | Sintetizador Web Audio API sem arquivos MP3 externos (perfis `Switch`, `PS5`, `Desligado` + acorde de boot), os sons do tema Cartucho 16-bit (com eco), os três canais do tema Portátil 8-bit (`CHIP_NOTES` melodia, `CHIP_BASS` grave, `CHIP_HITS` ruído) e os tons do salão do tema Monolith (`HALL_TONES`) |
+| `boot.js` | Sequência da intro de abertura (~2,5s + fade 0,56s; a animação em si fica em `css/06-stats-hof-boot.css`), acorde sincronizado com o acendimento da face de luz, cache instantâneo em `localStorage` e pulo por clique/tecla. Nos temas Monolith e 8-bit é a tela de início; um tema desenha a sua com `MonolithBoot.use(tema, { start, leave })` |
 | `gamepad.js` | Navegação espacial 2D via Web Gamepad API com HUD discreto e atalhos de controle. Expõe `window.MonolithPad` para os temas de console usarem a mesma navegação nas setas do teclado; `MonolithPad.intercept` deixa uma tela (o mapa, a tela título) receber os comandos antes |
 | `js/state.js` | Estado compartilhado (`state`), referências DOM (`els`), helpers de ícones e registro `nav` |
 | `js/api.js` | Cliente HTTP (`apiGet`/`apiPost`), formatadores, toasts, renderização de capas/cards e ações de execução |
@@ -146,7 +146,11 @@ flowchart LR
 | `js/theme-monolith.js` | Comportamento do tema Monolith: o que fica no salão em cada tela, Jogar, sorteio, jogo zerado e comandos. Parado nos outros temas |
 | `js/hall-monolith.js` | O salão em 3D (`SlabHall`): monólitos, luz, reflexos e poeira em WebGL2 puro, sem bibliotecas |
 | `js/arrow-keys.js` | Setas, `Enter` e `Esc` nos três temas |
-| `js/theme-8bit.js` | Comportamento do tema Portátil 8-bit: capas e medalhas em pixels, item escolhido, caixa de texto, ficha do jogo, transições, sorteio e teclado. Parado nos outros temas |
+| `js/art-8bit.js` | Desenhos do tema Portátil 8-bit em 4 tons: mascote, cenários, horta, façanhas e letreiro |
+| `js/covers-8bit.js` | Capas e medalhas em pixels do tema Portátil 8-bit, e a passagem dos tons para as cores |
+| `js/stage-8bit.js` | Telas vivas do tema Portátil 8-bit: palco do Início, níveis, façanhas, horta, vitrine de medalhas, faixas das outras páginas e efeitos de tela cheia |
+| `js/start-8bit.js` | Tela de início do tema Portátil 8-bit (quem decide quando ela aparece é o `boot.js`) |
+| `js/theme-8bit.js` | Junta as peças do tema Portátil 8-bit: item escolhido, caixa de texto, ficha do jogo, transições, sorteio, teclado e tempo sem uso. Parado nos outros temas |
 | `js/modals.js` | Modais de List Picker, Editor de Listas, Integrar Emulador, Criar Console e Aparência |
 | `js/main.js` | Ponto de entrada (`<script type="module">`), navegação entre abas, tilt 3D, atalhos globais e heartbeat |
 
@@ -204,7 +208,7 @@ Preferências em `settings` (com valores padrão):
 | `crtLines` | `false` | Linhas de TV sobre a tela (só no tema `16bit`) |
 | `pixelCoversColor` | `false` | Todas as capas em pixels com cor, e não só a escolhida (só no tema `8bit`) |
 | `titleScreen` | `true` | Tela título ao abrir e após 3 minutos sem uso (só no tema `16bit`) |
-| `bootIntro` | `true` | Exibir a intro de abertura; no tema `monolith`, a tela de início |
+| `bootIntro` | `true` | Exibir a intro de abertura; nos temas `monolith` e `8bit`, a tela de início |
 
 ---
 
@@ -217,7 +221,8 @@ Preferências em `settings` (com valores padrão):
   3. O wordmark **MONOLITH** e uma linha luminosa se revelam.
 - **Performance garantida**: animações restritas a `transform` e `opacity` na GPU (`will-change`, `contain: strict` e `requestAnimationFrame` duplo no início do fade-out).
 - **Controle total**: clique ou qualquer tecla pula imediatamente; preferência `bootIntro` em *Aparência* com cache imediato em `localStorage` (se desligada, não pisca nem por 1 frame) e botão **Pré-visualizar intro**.
-- **Tela de início (só no tema Monolith)**: a mesma sequência, maior e no tom da cor escolhida, fica esperando com "Aperte qualquer tecla"; uma gota de luz desce pela fenda de tempos em tempos. Clique, tecla ou botão do controle entra: a fenda vira uma linha da altura da tela, o escuro se abre para os dois lados e, 300 ms depois, `boot.js` dispara `monolith:enter`, quando os monólitos sobem. Volta, sem som, após 3 minutos sem uso (a contagem não corre com jogo aberto, e ela não aparece com janela aberta ou campo de texto em foco). Nos outros temas a intro continua saindo sozinha.
+- **Tela de início do tema Monolith**: a mesma sequência, maior e no tom da cor escolhida, fica esperando com "Aperte qualquer tecla"; uma gota de luz desce pela fenda de tempos em tempos. Clique, tecla ou botão do controle entra: a fenda vira uma linha da altura da tela, o escuro se abre para os dois lados e, 300 ms depois, `boot.js` dispara `monolith:enter`, quando os monólitos sobem. Volta, sem som, após 3 minutos sem uso (a contagem não corre com jogo aberto, e ela não aparece com janela aberta ou campo de texto em foco). No tema 16-bit a intro continua saindo sozinha.
+- **Tela de início do tema Portátil 8-bit** (`js/start-8bit.js`): ocupa só a tela do aparelho, com a moldura à vista. O logotipo desce como em um console sendo ligado e surge a cena: noite, monólito aceso, mascote, letreiro e uma linha com jogos, medalhas e nível. Ao apertar algo, o mascote corre para dentro da luz, o clarão toma a tela e o app abre em blocos. Segue as mesmas regras de espera e de volta após 3 minutos, sem o logotipo e sem som.
 
 ### 5.2 Biblioteca (Estilo Cliente Desktop)
 - **Barra Lateral Esquerda fixa**:
@@ -306,7 +311,7 @@ Busca em cascata com cache local, travas por jogo (`COVER_FETCH_LOCKS`) para evi
     - `Select / View` volta ao Início da Biblioteca; `Start / Menu` leva o foco ao botão **JOGAR**.
   - HUD discreto no rodapé exibido somente com controle ativo; anel de foco branco (não verde, que é reservado ao jogo em execução), ocultado automaticamente ao mexer o mouse.
 - **Áudio Sintetizado (`sounds.js`)**:
-  - 3 perfis: **Switch** (cliques táteis e pops), **PS5** (acordes vítreos suaves) e **Desligado**. No tema Portátil 8-bit, os dois primeiros viram bipes de onda quadrada; o volume e **Desligado** continuam valendo.
+  - 3 perfis: **Switch** (cliques táteis e pops), **PS5** (acordes vítreos suaves) e **Desligado**. No tema Portátil 8-bit, os dois primeiros viram som de console de bolso (onda quadrada, grave e ruído); o volume e **Desligado** continuam valendo.
   - Controle de volume (`5%` a `100%`) e botão de teste no modal de Aparência.
 
 ---
@@ -332,7 +337,7 @@ A lista de temas e cores fica só em `themes.py`: ela valida o que o servidor ac
 | :--- | :--- | :--- |
 | **Monolith** *(padrão)* | `monolith` | Salão escuro em 3D, com os jogos em monólitos de vidro que iluminam o ambiente com a cor da capa |
 | **Cartucho 16-bit** | `16bit` | Console de 16 bits: carcaça de plástico, botões moldados, fonte pixel e capas em cartuchos (dourados nos jogos zerados) |
-| **Portátil 8-bit** | `8bit` | Tela de console de bolso em 4 tons, com capas em pixels, caixas de RPG e medalhas nos jogos zerados |
+| **Portátil 8-bit** | `8bit` | Tela de console de bolso em 4 tons, com palco, mascote, níveis, horta de estatísticas e vitrine de medalhas |
 
 Cores do Monolith e do Cartucho 16-bit:
 
@@ -388,14 +393,20 @@ Assim como o Portátil 8-bit, muda a forma das telas, e não só as cores. As re
 - **Limites**: a fonte pixel só é usada em múltiplos de 8px, e textos longos continuam em Segoe UI. Os cartuchos têm tamanho fixo (`CARD_LABEL` em `theme-16bit.js`), para cada pixel desenhado ocupar pixels inteiros. Com *movimento reduzido* no Windows, não há animações. O tema não usa logos nem nomes de marcas.
 
 #### Tema Portátil 8-bit
-- **4 tons**: tudo usa só `--c0` (fundo), `--c1`, `--c2` e `--c3` (texto). A única cor de verdade é a do item escolhido, além da luz da bateria.
-- **Capas em pixels**: `theme-8bit.js` reduz cada capa em um `<canvas>` sobre a imagem original, com nitidez e pontilhado para caber nos 4 tons. A capa escolhida (mouse, teclado ou controle) se dissolve nas cores reais e volta ao sair. A opção **Capas sempre coloridas** em Aparência mantém todas com cor.
-- **Moldura**: a janela vira o aparelho, com a luz da bateria acesa enquanto houver jogo aberto. Os comandos de teclado ficam embaixo e dão lugar aos do controle quando há um conectado.
-- **Caixa de texto**: descreve o item escolhido (console, tempo, última vez, zerado). Por isso os cards não têm nome embaixo.
-- **Página do jogo**: `layoutGamePage` move os elementos já criados por `game-page.js` para uma ficha (capa e ações à esquerda, dados e textos à direita). Nada é copiado, então os botões seguem com as mesmas funções.
-- **Medalhas**: jogo zerado tem uma medalha no canto da capa. O Hall da Fama mostra cada zerado como medalha com fita, e um espaço com "?" para cada jogo que falta. Ao zerar um jogo, a medalha cai na capa com um toque próprio.
-- **Animações**: a página nova surge tom por tom (cerca de 0,25 s); **Jogar** fecha a tela com barras, em paralelo à abertura do emulador; o sorteio passa capas e nomes até parar.
-- **Teclado**: setas movem, `Enter` escolhe e `Esc` volta ao Início.
+A janela é um console de bolso, e um mascote (um prisma de cachecol) vive dentro da tela.
+
+- **4 tons**: tudo usa só `--c0` (fundo), `--c1`, `--c2` e `--c3` (texto). Cores de verdade só no jogo em destaque, no item escolhido, nas medalhas e na luz da bateria.
+- **Desenhos por código**: `art-8bit.js` guarda um tom por pixel e desenha o mascote, 12 cenários (o mesmo sorteio por gênero do tema 16-bit, `sceneryOf`), a horta, os ícones das façanhas e o letreiro. Os tons são papéis (0 é o fundo, 3 é a tinta), então a mesma arte serve para telas escuras e claras.
+- **Capas em pixels**: `covers-8bit.js` reduz cada capa em um `<canvas>` sobre a imagem original, com pontilhado para caber nos 4 tons. A capa escolhida (mouse, teclado ou controle) se dissolve nas cores reais e volta ao sair. A opção **Capas sempre coloridas** em Aparência mantém todas com cor. Só são convertidas as capas perto de aparecer, para bibliotecas grandes abrirem rápido.
+- **Moldura**: a luz da bateria fica acesa enquanto houver jogo aberto. Os comandos de teclado ficam embaixo e dão lugar aos do controle quando há um conectado.
+- **Caixa de texto**: o rosto do mascote descreve o item escolhido (console, nível, tempo, última vez, zerado). Por isso os cards não têm nome embaixo.
+- **Início**: o destaque é um palco com o cenário do jogo, o mascote e a capa. `←` e `→` (ou **Trocar jogo**) chamam os últimos 8 jogos jogados, completados com outros da biblioteca até 6. Com um jogo aberto, o mascote joga também; sem uso, ele dorme.
+- **Níveis**: cada jogo e o jogador têm um nível pelo tempo jogado, `1 + √(minutos / 6)`, até 99 (`levelOf`). É só uma leitura do tempo já gravado, nada novo é salvo. Ao fechar um jogo que subiu de nível, a caixa de texto avisa, com som próprio.
+- **Página do jogo**: `layoutGamePage` move os elementos já criados por `game-page.js` para uma ficha; nada é copiado, então os botões seguem com as mesmas funções. As 8 **façanhas** (`FEATS`) também vêm só de dados já salvos.
+- **Estatísticas**: a atividade vira a **Horta dos dias**: cada dia é uma planta e cada folha vale o tempo escrito acima do gráfico. O mascote vai até o dia escolhido e rega. As demais barras continuam em blocos.
+- **Hall da Fama**: vitrine com um lugar fixo para cada jogo, por console e depois por nome, sem separação. Os zerados são medalhas; os outros ficam com "?" e a capa irreconhecível. O lugar escolhido aparece grande no topo.
+- **Efeitos**: ao zerar, uma tela cheia mostra a medalha caindo (4 s, ou até apertar algo). **Jogar** fecha a tela em espiral, em paralelo à abertura do emulador. A página nova surge tom por tom, exceto com mais de 300 capas. O sorteio passa capas e nomes até parar.
+- **Relógio único**: tudo se mexe em passos de 110 ms (`startClock8`), só no que está visível, e para com a janela escondida ou com um jogo aberto em primeiro plano.
 - **Limites**: a fonte só é usada em 16, 24, 32 e 48px, e textos longos continuam em Segoe UI. As cores das prateleiras não aparecem. Com *movimento reduzido* no Windows, não há animações.
 
 ### 6.3 Cor Semântica e Microinterações
@@ -473,7 +484,7 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 | Tokens visuais (cores, superfícies, aresta de luz, fonte de títulos) | `web/css/01-base-shell.css` (`:root`: `--surface`, `--surface-2`, `--hair`, `--seam`, `--seam-h`, `--font-display`; cores do tema em `:root[data-theme="monolith"][data-color=...]`) |
 | Tema Monolith | Visual em `web/css/09-theme-monolith.css`; telas e animações em `web/js/theme-monolith.js`; luz, vidro e reflexos nos shaders de `hall-monolith.js`. O tema move os elementos já prontos da página: mudou o Início, a página do jogo ou as Estatísticas? Conferir `layoutHome`, `layoutGame` e `layoutStats` |
 | Tema Cartucho 16-bit | Visual em `web/css/07-theme-16bit.css`; telas e animações em `web/js/theme-16bit.js` e `pages-16bit.js`; desenhos em `scene-16bit.js`; letras em `tools/render_pixel_font.py`. O tema move os elementos já prontos da página: mudou o Início, a página do jogo ou as Estatísticas? Conferir `layoutHomeHero`, `layoutGamePage` e `layoutResults16` |
-| Tema Portátil 8-bit | Visual em `web/css/08-theme-8bit.css`; comportamento em `web/js/theme-8bit.js`; letras em `tools/render_8bit_font.py`. Tela ou botão novo sai sem estilo por causa do reset no início do CSS: dar um estilo a ele ali. Mudou a página do jogo? Conferir `layoutGamePage` |
+| Tema Portátil 8-bit | Visual em `web/css/08-theme-8bit.css`; telas em `web/js/stage-8bit.js`, desenhos em `web/js/art-8bit.js`, ligação em `web/js/theme-8bit.js`; letras em `tools/render_8bit_font.py`. Tela ou botão novo sai sem estilo por causa do reset no início do CSS: dar um estilo a ele ali. Mudou a página do jogo? Conferir `layoutGamePage` |
 | Animação de tema ao jogar ou sortear | Incluir a função em `nav.launchEffects` ou `nav.rouletteEffects` (`js/state.js`); cada uma confere se o seu tema está ativo |
 | Nova cor de um tema | Entrada em `themes.py` e bloco `:root[data-theme="..."][data-color="..."]` no CSS do tema. O cartão em Aparência aparece sozinho |
 | Novo tema | Entrada em `themes.py` e um arquivo `web/css/0N-theme-<id>.css` com tudo dentro de `:root[data-theme="<id>"]`, importado em `web/styles.css`; o desenho do cartão fica em `.theme-preview[data-preview="<id>"]` |

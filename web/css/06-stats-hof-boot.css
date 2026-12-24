@@ -1028,8 +1028,8 @@ html[data-boot="off"] #boot-intro:not(.boot-forced) {
 .boot-drop {
   opacity: 0;
 }
-:root:not([data-theme="monolith"]) .only-monolith,
-:root[data-theme="monolith"] .not-monolith {
+:root:not([data-theme="monolith"], [data-theme="8bit"]) .only-gate,
+:root:is([data-theme="monolith"], [data-theme="8bit"]) .not-gate {
   display: none !important;
 }
 .boot-gate {

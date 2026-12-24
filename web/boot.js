@@ -1,7 +1,8 @@
 /* Monolith boot intro (~2.5s): the prism and its reflection meet on a mirrored floor, then the
  * light seam runs down the front edge (with a subtle chord) and the wordmark is revealed.
  * In the Monolith theme it is the start screen: it stays until a key, a click or a controller
- * button, then the seam opens the dark like a door. In the other themes it leaves by itself.
+ * button, then the seam opens the dark like a door. In the 8-bit theme it is a start screen too,
+ * but js/start-8bit.js draws it. In the other themes it leaves by itself.
  * Preferences are cached in localStorage so the intro can decide instantly on first paint,
  * before the library/settings finish loading from the server.
  */
@@ -27,8 +28,8 @@
       localStorage.setItem(CACHE_KEY, JSON.stringify(next));
       document.documentElement.dataset.boot = next.intro === false ? "off" : "on";
     } catch (_) {}
-    // The saved copy was missing or old, and this theme does not wait for a key
-    if (gate && patch.theme && patch.theme !== "monolith") finish();
+    // The saved copy was missing or old: this is the start screen of another theme
+    if (gate && patch.theme && patch.theme !== gate) finish();
   }
 
   const el = document.getElementById("boot-intro");
@@ -36,14 +37,21 @@
   let hideTimer = null;
   let audioTimer = null;
   let running = false;
-  let gate = false; // this time it is the start screen
+  let gate = ""; // the theme whose start screen is up; empty when this is only the intro
+  const GATED = ["monolith", "8bit"]; // themes with a start screen here
+  const drawn = {}; // themes that draw their own: { start(idle), leave(done) }
   let open = false; // its door is already showing the page
 
   function hide() {
-    el.classList.remove("boot-run", "boot-leaving", "boot-gate", "boot-forced");
+    el.classList.remove("boot-run", "boot-leaving", "boot-gate", "boot-own", "boot-forced");
     el.classList.add("boot-hidden");
     el.setAttribute("aria-hidden", "true");
-    gate = false;
+    gate = "";
+  }
+
+  function enter() {
+    open = true;
+    document.dispatchEvent(new CustomEvent("monolith:enter"));
   }
 
   /** The seam grows to the height of the screen and the dark opens to both sides. */
@@ -53,10 +61,7 @@
     el.style.setProperty("--seam-k", String(seam.height / Math.max(1, innerHeight)));
     el.classList.add("boot-leaving");
     window.MonolithAudio?.play("enter");
-    setTimeout(() => {
-      open = true;
-      document.dispatchEvent(new CustomEvent("monolith:enter"));
-    }, OPENS_AT_MS);
+    setTimeout(enter, OPENS_AT_MS);
     hideTimer = setTimeout(hide, DOOR_MS);
   }
 
@@ -65,6 +70,13 @@
     running = false;
     clearTimeout(finishTimer);
     clearTimeout(audioTimer);
+    if (gate && gate !== "monolith") {
+      const done = () => {
+        hide();
+        enter();
+      };
+      return drawn[gate] ? drawn[gate].leave(done) : done(); // pressed before the theme was loaded
+    }
     if (gate) return openDoor();
     // Double-rAF guarantees the leave fade starts on a clean compositor frame
     requestAnimationFrame(() => {
@@ -90,20 +102,22 @@
     clearTimeout(audioTimer);
     el.classList.remove("boot-hidden", "boot-leaving", "boot-run");
     open = false;
-    gate = (document.documentElement.dataset.theme || "monolith") === "monolith";
-    el.classList.toggle("boot-gate", gate);
+    const theme = document.documentElement.dataset.theme || "monolith";
+    gate = GATED.includes(theme) ? theme : "";
+    const own = Boolean(gate) && gate !== "monolith";
+    el.classList.toggle("boot-gate", gate === "monolith");
+    el.classList.toggle("boot-own", own);
     el.classList.toggle("boot-forced", force);
     void el.offsetWidth; // restart CSS animations
     el.classList.add("boot-run");
     el.removeAttribute("aria-hidden");
     running = true;
+    const audio = window.MonolithAudio;
+    if (audio && !idle) audio.configure(prefs.sound, typeof prefs.vol === "number" ? prefs.vol : undefined);
+    if (own) return void drawn[gate]?.start(idle);
     if (idle) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
 
-    const audio = window.MonolithAudio;
-    if (audio && !idle) {
-      audio.configure(prefs.sound, typeof prefs.vol === "number" ? prefs.vol : undefined);
-      audioTimer = setTimeout(() => audio.playBoot?.(), CHORD_DELAY_MS);
-    }
+    if (audio && !idle) audioTimer = setTimeout(() => audio.playBoot?.(), CHORD_DELAY_MS);
 
     if (!gate) finishTimer = setTimeout(finish, RUN_MS);
   }
@@ -134,6 +148,11 @@
     play,
     savePrefs,
     readPrefs,
+    /** A theme loaded after this file brings its own start screen. */
+    use(theme, screen) {
+      drawn[theme] = screen;
+      if (running && gate === theme) screen.start(false);
+    },
     /** Whether the page is completely behind it. */
     covers: () => Boolean(el) && !el.classList.contains("boot-hidden") && !open,
     /** A controller button: the start screen uses it to enter. */

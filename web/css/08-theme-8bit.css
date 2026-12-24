@@ -1,7 +1,7 @@
 /* ==================== THEME: PORTÁTIL 8-BIT ====================
    The app as the screen of an old handheld: a plastic frame around flat boxes in 4 tones.
    Everything here is scoped to data-theme="8bit"; the other themes never see it.
-   Covers, medals, the text box and the effects are driven by js/theme-8bit.js.
+   The pages are rearranged by js/theme-8bit.js and drawn by js/stage-8bit.js.
    Grid unit: 4px. The pixel font is only used at 16px, 24px, 32px and 48px. */
 @font-face {
   font-family: "Monolith 8-bit";
@@ -28,6 +28,7 @@
 
 @keyframes blink8 { 50%, to { opacity: 0; } }
 @keyframes nudge8 { 50%, to { transform: translateX(4px); } }
+@keyframes fall8 { from { transform: translateY(-100vh); } }
 @keyframes medal8 {
   0% { transform: translateY(-160px) scale(3); }
   55% { transform: none; }
@@ -146,14 +147,14 @@
 
   /* ==================== BOXES ==================== */
   /* Thick line, thin line, stepped corners. The title sits on the line. */
-  .panel8, .home-hero, .shelf-section, .gp-sect, .stats-panel, .stats-kpi-grid, .hof-grid, .emu-card, .mgr-console-row, .sidebar, .say8, .toast, .active-list-header {
+  .panel8, .home-hero, .shelf-section, .gp-sect, .stats-panel, .stats-kpi-grid, .hof-grid, .emu-card, .mgr-console-row, .sidebar, .say8, .toast, .active-list-header, .banner8, .show8 {
     position: relative;
     isolation: isolate;
     overflow: visible;
     margin: 0;
     padding: 24px;
   }
-  :is(.panel8, .home-hero, .shelf-section, .gp-sect, .stats-panel, .stats-kpi-grid, .hof-grid, .emu-card, .mgr-console-row, .sidebar, .say8, .toast, .active-list-header)::before {
+  :is(.panel8, .home-hero, .shelf-section, .gp-sect, .stats-panel, .stats-kpi-grid, .hof-grid, .emu-card, .mgr-console-row, .sidebar, .say8, .toast, .active-list-header, .banner8, .show8)::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -210,6 +211,9 @@
     color: var(--ink);
     animation: nudge8 0.6s steps(2) infinite;
   }
+  /* The controller's ring, in the colors of the theme, only where nothing else shows the focus */
+  .gp-focus { outline-color: var(--ink) !important; box-shadow: none !important; }
+  :is(.main-tab, .sidebar-nav-btn, .sidebar-game-row, .group-tab, .filter-pill, .list-tab-card, .stats-subtab, .seg-btn, .topbar .icon-btn, :is(.hero-actions, .gp-action-bar) .btn, .fs-checkbox-pill, .game-card, .hero-poster, .hof-card, .empty8, .mgr-game-tile, .feat8, .pips8 button, .activity-bar-col, .weekday-col, .top-game-row, .session-diary-row).gp-focus { outline: 0 !important; }
   .modal-card .seg-btn:hover::before { opacity: 1; color: var(--ink); }
 
   /* ---- Top menu ---- */
@@ -233,6 +237,7 @@
   .sidebar-nav-btn, .sidebar-game-row { display: block; width: 100%; }
   .sidebar-game-row { white-space: normal; line-height: 20px; padding: 6px 4px 6px 24px; min-height: 0; }
   .sidebar-game-label { line-height: 20px; white-space: normal; overflow: visible; }
+  .is-done .sidebar-game-label::after { content: ""; display: inline-block; margin-left: 8px; width: 10px; height: 14px; background: var(--mid); clip-path: polygon(0 0, 4px 0, 4px 4px, 6px 4px, 6px 0, 10px 0, 10px 4px, 8px 4px, 8px 6px, 10px 6px, 10px 12px, 8px 12px, 8px 14px, 2px 14px, 2px 12px, 0 12px, 0 6px, 2px 6px, 2px 4px, 0 4px); }
   .sidebar-mini-thumb, .sidebar-group-dot, .sidebar-list-icon, .sidebar-drag-grip { display: none; }
   .sidebar-running-dot { display: inline-block; margin-left: 8px; width: 10px; height: 10px; background: var(--ink); animation: blink8 1s steps(2) infinite; }
   .sidebar-controls { padding: 12px 10px 8px 0; gap: 4px; flex: none; }
@@ -253,6 +258,10 @@
   .page-header, .stats-hero { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 0; padding: 0 8px; }
   .page-title, .stats-hero h1, .stats-hero h1 span { font-size: 32px; line-height: 40px; }
   .page-subtitle, .stats-hero-sub, .modal-subtitle, .active-list-sub { color: var(--mid); margin-top: 4px; }
+  .banner8 { min-height: 152px; padding: 20px 28px; }
+  .banner8 > :not(.view8) { position: relative; z-index: 1; }
+  .plate8 { max-width: 46%; padding: 14px 20px; background: var(--bg0); border: 4px solid var(--ink); clip-path: var(--notch); }
+  .banner8 .mgr-header-controls { padding: 12px 16px; background: var(--bg0); border: 4px solid var(--ink); clip-path: var(--notch); }
   .stats-hero-actions, .mgr-header-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 24px; }
 
   ::-webkit-scrollbar { width: 12px; height: 12px; }
@@ -263,7 +272,8 @@
   ::-webkit-scrollbar-track:horizontal { background: linear-gradient(var(--bg0) 7px, var(--dim) 7px 9px, var(--bg0) 9px); }
 
   /* ==================== THE TEXT BOX ==================== */
-  .say8 { position: fixed; inset: auto calc(var(--frame-side) + 16px) calc(var(--frame-bottom) + 14px); z-index: 40; height: var(--say-h); padding: 20px 52px 16px 24px; }
+  .say8 { position: fixed; inset: auto calc(var(--frame-side) + 16px) calc(var(--frame-bottom) + 14px); z-index: 40; height: var(--say-h); padding: 20px 52px 16px 104px; }
+  .face8 { position: absolute; left: 20px; top: 15px; width: 66px; image-rendering: pixelated; }
   .say8 p { height: 28px; line-height: 28px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .say8 p + p { color: var(--mid); }
   .say8::after { content: "▼"; position: absolute; right: 20px; bottom: 12px; animation: blink8 1s steps(2) infinite; }
@@ -317,14 +327,30 @@
   }
 
   /* ==================== HOME ==================== */
-  .home-hero { display: flex; align-items: center; gap: 32px; min-height: 0; height: auto; max-height: none; }
+  .view8 { position: absolute; inset: 8px; z-index: 0; overflow: hidden; pointer-events: none; }
+  .view8 canvas { display: block; image-rendering: pixelated; }
   .home-hero-bg { display: none; }
-  .hero-poster { flex: none; }
-  .home-hero-info { position: static; display: block; flex: 1; min-width: 0; padding: 0; }
+  .stage8 { height: 352px; max-height: none; min-height: 0; padding: 0; clip-path: inset(-14px 0 0); }
+  .stage8 .hero-poster { position: absolute; z-index: 1; translate: -50% 0; max-width: none; }
+  .home-hero-info { position: static; display: block; padding: 0; }
+  .card8, .stage8 .hero-actions { position: absolute; z-index: 2; background: var(--bg0); border: 4px solid var(--ink); box-shadow: inset 0 0 0 2px var(--bg0), inset 0 0 0 4px var(--mid); clip-path: var(--notch); }
+  .card8 { left: 28px; top: 32px; width: clamp(300px, 30%, 400px); padding: 18px 20px 16px; }
   .home-hero-title, .gp-title { margin: 0; font-size: 32px; line-height: 40px; text-wrap: balance; overflow-wrap: anywhere; }
-  .hero-meta { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 8px; color: var(--mid); }
+  .home-hero-title { font-size: 24px; line-height: 32px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .hero-meta { display: block; margin: 4px 0 12px; color: var(--mid); }
+  .hero-meta span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .pips8 { display: flex; gap: 4px; margin-top: 10px; }
+  .pips8 button { flex: 1; max-width: 28px; height: 16px; cursor: pointer; background: linear-gradient(var(--dim), var(--dim)) center / 100% 8px no-repeat; }
+  .pips8 button.on { background-image: linear-gradient(var(--ink), var(--ink)); }
+  .pips8 button:is(:hover, .is-picked8, .gp-focus, :focus-visible) { background-image: linear-gradient(var(--mid), var(--mid)); background-size: 100% 16px; }
+
+  /* Level and experience */
+  .level8 { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: center; }
+  .xp8 { height: 16px; padding: 2px; border: 2px solid var(--ink); }
+  .xp8 i { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--ink) 0 6px, var(--bg0) 6px 8px); transition: width 0.9s steps(12); }
+  .level8 small { grid-column: 1 / -1; color: var(--mid); }
   .hero-meta i { display: none; }
-  .hero-actions { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 16px 0 0; }
+  .stage8 .hero-actions { right: 28px; bottom: 24px; display: flex; flex-direction: column; align-items: flex-start; margin: 0; padding: 14px 24px 14px 18px; }
 
   .shelf-header, .stats-panel-header, .emu-card-head, .mgr-row-head { position: static; }
   .shelf-header { display: block; margin: 0; padding: 0; }
@@ -408,9 +434,17 @@
   /* ==================== GAME PAGE (rearranged by theme-8bit.js) ==================== */
   .game-page > :is(.gp-hero, .gp-body) { display: none; }
   .sheet8 { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: start; }
-  .sheet8 > div { display: grid; gap: 28px; min-width: 0; }
+  .sheet8 > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; min-width: 0; }
   .sheet8 > div:first-child { min-width: 352px; } /* same width for tall and wide covers */
   .sheet8 > div:first-child > .panel8:first-child { display: grid; place-items: center; padding: 16px; }
+  .portrait8 { min-height: 372px; }
+  .portrait8 > .gp-cover-stage { position: relative; z-index: 1; }
+  .sheet8 > div > .level8 { padding: 0 8px; }
+  .feats8 { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; max-width: 760px; }
+  .feat8 { position: relative; display: grid; place-items: center; height: 72px; border: 2px dotted var(--dim); }
+  .feat8.won { border: 2px solid var(--mid); }
+  .feat8:is(.is-picked8, .gp-focus, :focus-visible) { border: 2px solid var(--ink); background: var(--dim); }
+  .feat8:not(.won):is(.is-picked8, .gp-focus, :focus-visible) { background: none; }
   .gp-cover-stage { display: block; width: auto; margin: 0; padding: 0; }
   .gp-cover-frame .card-poster-fallback { width: 240px; min-height: 240px; }
   .gp-action-bar { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin: 0; padding: 0; }
@@ -505,14 +539,25 @@
   .toast.error { color: var(--bg0); }
   .toast.error::before { background: var(--ink); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--mid); }
 
-  /* Battle bars */
-  .bars8 { position: fixed; inset: var(--frame-top) var(--frame-side) var(--frame-bottom); z-index: 200; display: flex; flex-direction: column; overflow: hidden; }
-  .bars8 i { flex: 1; margin-bottom: -2px; background: var(--bar8, var(--c0)); transform: translateX(-101%); }
-  .bars8 p { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; font-size: 24px; line-height: 40px; text-align: center; color: var(--bar8-ink, var(--c3)); }
+  /* Full-screen effects */
+  .wipe8, .curtain8, .award8 { position: fixed; inset: var(--frame-top) var(--frame-side) var(--frame-bottom); width: calc(100vw - 2 * var(--frame-side)); height: calc(100vh - var(--frame-top) - var(--frame-bottom)); z-index: 210; image-rendering: pixelated; }
+  .wipe8.hidden, .curtain8.hidden { display: none; }
+  .wipe8 { z-index: 10010; pointer-events: none; }
+  .curtain8 { display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; background: var(--dark8, var(--c0)); }
+  .curtain8 canvas { width: 480px; image-rendering: pixelated; }
+  .curtain8 p { font-size: 24px; line-height: 40px; text-align: center; color: var(--dark8-ink, var(--c3)); }
+  .award8 { display: grid; place-content: center; justify-items: center; background: var(--bg0); cursor: pointer; }
+  .rays8 { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  .award8 .px8 { position: relative; min-height: 320px; animation: fall8 0.7s steps(12) both; }
+  .award8 :is(h2, p) { position: relative; padding: 4px 20px; background: var(--bg0); text-align: center; }
+  .award8 h2 { margin: 28px 0 0; font-size: 48px; line-height: 56px; }
+  .award8 p { font-size: 24px; line-height: 32px; color: var(--mid); }
 
   /* ==================== STATISTICS ==================== */
   .stats-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 40px; }
   .stats-kpi-grid::after { content: "Jogador"; }
+  .player8 { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 24px; padding-bottom: 4px; }
+  .player8 canvas { width: 88px; border: 2px solid var(--mid); }
   .stats-kpi-card { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; padding: 0 0 6px; border-bottom: 2px dotted var(--dim); }
   .stats-kpi-value { margin: 0; text-align: right; }
   .stats-kpi-foot { grid-column: 1 / -1; color: var(--mid); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -537,9 +582,18 @@
   .activity-bar-label, .weekday-lbl { text-align: center; white-space: nowrap; overflow: hidden; color: var(--mid); }
   /* Dates are wider than their columns: they stay centered and only some are shown */
   .activity-bar-label { align-self: center; overflow: visible; width: 0; display: flex; justify-content: center; }
-  .activity-chart-stage:not(:has(> :nth-child(15))) > :nth-last-child(2n) .activity-bar-label { visibility: hidden; }
+  .activity-chart-stage:not(:has(> :nth-child(16))) > :nth-last-child(2n) .activity-bar-label { visibility: hidden; }
   .activity-bar-label::before { content: "\200b"; }
   .activity-bar-col.today .activity-bar-label, .weekday-lbl.peak { color: var(--ink); }
+
+  /* The garden: the plants are drawn on one canvas and the columns are only what is pointed at */
+  .garden-row8 { grid-template-columns: minmax(0, 1fr); }
+  .garden-row8 .activity-chart-stage { position: relative; gap: 0; padding: 0; margin-top: 8px; }
+  .garden-row8 .view8 { inset: 0 0 28px; }
+  .garden-row8 .activity-bar-col { position: relative; z-index: 1; cursor: pointer; }
+  .garden-row8 .activity-bar-track { height: 256px; border: 0; background: none !important; }
+  .garden-row8 .activity-bar-fill { visibility: hidden; }
+  .garden-row8 .activity-bar-col:is(:hover, .is-picked8, .gp-focus) .activity-bar-label { visibility: visible; color: var(--ink); background: var(--bg0); }
 
   /* Life bars */
   .top-games-list, .console-stat-list { display: grid; gap: 8px; }
@@ -560,14 +614,19 @@
   .session-sub { color: var(--mid); }
 
   /* ---- Hall of Fame: the medal case ---- */
-  .hof-banner { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 8px; }
-  .hof-banner > div:first-child { display: none; }
+  .show8 { position: relative; isolation: isolate; display: flex; align-items: center; gap: 148px; height: 304px; padding: 8px 40px 8px 72px; }
+  .show8 > canvas { position: relative; z-index: 1; flex: none; margin-bottom: 24px; min-width: 180px; }
+  .show8-text { position: relative; z-index: 1; flex: 1; min-width: 0; max-width: 640px; padding: 20px 24px; margin-bottom: 24px; background: var(--bg0); border: 4px solid var(--ink); box-shadow: inset 0 0 0 2px var(--bg0), inset 0 0 0 4px var(--mid); clip-path: var(--notch); }
+  .show8 h2 { margin: 0; font-size: 32px; line-height: 40px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .show8 p { margin: 4px 0 0; color: var(--mid); }
+  .show8 blockquote { margin: 8px 0 0; font: 16px/24px var(--read); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; -webkit-font-smoothing: auto; }
+  .show8 blockquote:empty { display: none; }
+  .show8 .hof-banner-stats { margin-top: 12px; padding-top: 8px; border-top: 2px dotted var(--dim); gap: 0 32px; }
   .hof-banner-stats { display: flex; flex-wrap: wrap; gap: 8px 40px; }
   .hof-mini-stat { display: flex; gap: 12px; align-items: baseline; }
   .hof-mini-stat span { color: var(--mid); }
-  .hof-mini-stat strong { font-size: 24px; line-height: 32px; }
   .hof-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 8px; }
-  .hof-grid::after { content: "Medalhas"; }
+  .hof-grid::after { content: var(--title8, "Medalhas"); }
   .hof-card, .empty8 { display: grid; place-items: center; height: 184px; min-width: 0; }
   .hof-card { transform: none; }
   .empty8 > * { grid-area: 1 / 1; }
@@ -594,8 +653,8 @@
   .emu-bios.is-missing .emu-bios-summary { color: var(--ink); }
   .emu-bios-detail { font: 15px/22px var(--read); -webkit-font-smoothing: auto; color: var(--mid); }
   .emu-bios-actions .btn { white-space: normal; max-width: 100%; }
-  .emu-secondary-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
-  .emu-secondary-row .btn { padding-inline: 4px; }
+  .emu-secondary-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .emu-secondary-row .btn { flex: 1 0 auto; padding-inline: 10px; }
 
   .mgr-rows-stack { display: flex; flex-direction: column; gap: 28px; }
   .mgr-row-title-wrap { display: flex; gap: 12px; }
@@ -628,9 +687,11 @@
     .main-nav { gap: 16px; }
     .topbar-right { gap: 12px; }
   }
+  @media (max-width: 1360px) {
+    .topbar .fs-checkbox-pill { display: none; } /* the same option is on the game page */
+  }
   @media (max-width: 1240px) {
     --sidebar-w: 248px;
-    .topbar .fs-checkbox-pill { display: none; } /* the same option is on the game page */
     .stats-hero, .page-header { flex-wrap: wrap; }
     .stats-kpi-grid, .stats-two-col { grid-template-columns: minmax(0, 1fr); }
   }
@@ -638,19 +699,33 @@
     .sheet8 { grid-template-columns: minmax(0, 1fr); }
     .mgr-row-body { grid-template-columns: minmax(0, 1fr); }
     .mgr-emu-box { padding: 0; border: 0; }
-    .home-hero { gap: 16px; padding: 20px; }
-    .home-hero-title, .gp-title { font-size: 24px; line-height: 32px; }
+    /* The menu goes under the stage */
+    .stage8 { height: 408px; }
+    .stage8 .view8 { bottom: 60px; }
+    .card8 { left: 20px; top: 24px; width: min(300px, 52%); }
+    .stage8 .level8 small, .show8 .hof-banner-stats { display: none; }
+    .stage8 .hero-actions { inset: auto 0 0; flex-flow: row wrap; justify-content: space-between; gap: 0 16px; height: 60px; padding: 14px 24px; overflow: hidden; background: none; border: 0; box-shadow: none; clip-path: none; }
+    .gp-title { font-size: 24px; line-height: 32px; }
+    .show8 { gap: 116px; padding-left: 32px; }
+    .show8 h2 { font-size: 24px; line-height: 32px; }
+    .plate8 { max-width: 60%; }
   }
   @media (max-width: 960px) {
     --frame-side: 14px;
     --sidebar-w: 216px;
     .main-nav { gap: 4px; }
     #rescan-btn { display: none; }
+    .stage8 .hero-actions .btn:nth-child(4) { display: none; } /* "Sortear" is on the side menu too */
     .sidebar-group-switch { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 1100px) and (max-height: 680px) {
+    .stage8 { height: 340px; }
+    .home-hero-title { -webkit-line-clamp: 2; }
   }
   @media (max-height: 680px) {
     --say-h: 68px;
-    .say8 { padding-block: 20px 12px; }
+    .say8 { padding: 20px 52px 12px 80px; }
+    .face8 { width: 44px; top: 12px; }
     .say8 p + p { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -658,6 +733,23 @@
     & body :where(:not(#boot-intro, #boot-intro *))::before,
     & body :where(:not(#boot-intro, #boot-intro *))::after { animation: none !important; transition: none !important; }
   }
+}
+
+/* The start screen (js/start-8bit.js) covers the glass and leaves the plastic visible */
+:root[data-theme="8bit"] {
+  .boot-own { inset: var(--frame-top) var(--frame-side) var(--frame-bottom); display: block; background: var(--c0); border-radius: 4px; overflow: hidden; }
+  .boot-own.boot-hidden { display: none; }
+  .boot-own > :not(.start8) { display: none; }
+  .start8 { position: absolute; inset: 0; overflow: hidden; color: var(--c3); font: 16px/24px var(--p8); -webkit-font-smoothing: none; text-align: center; }
+  .start8 canvas { display: block; image-rendering: pixelated; }
+  .start8 p { position: absolute; left: 0; right: 0; margin: 0; visibility: hidden; }
+  .start8.is-ready:not(.is-leaving) p { visibility: visible; }
+  .start8-press { bottom: 9%; font-size: 24px; line-height: 32px; animation: blink8 1.2s steps(2) infinite; }
+  .start8-data { bottom: 3%; color: var(--c2); }
+  &[data-start8] .led8 { background: #ff4534; box-shadow: 0 0 0 2px var(--plastic-lo), 0 0 12px #ff4534; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="8bit"] .start8-press { animation: none; }
 }
 
 /* ==================== COLORS OF THIS THEME ====================
@@ -672,8 +764,8 @@
   --plastic-lo: #6d6b63;
   --plastic-ink: #1b1b18;
   --key-ink: #ffffff;
-  --bar8: var(--c3);
-  --bar8-ink: var(--c0);
+  --dark8: var(--c3);
+  --dark8-ink: var(--c0);
 }
 :root[data-theme="8bit"][data-color="gray"] {
   --c0: #0f0f10;
