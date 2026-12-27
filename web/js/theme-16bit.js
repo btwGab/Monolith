@@ -9,7 +9,8 @@ import { formatHoursDetailed, formatDateTime, formatIsoDateBr, formatRelativeTim
 import { renderContinueHero, wireHeroPlay } from "./home.js";
 import { pickRandomGame } from "./stats.js";
 import { wireArrowKeys } from "./arrow-keys.js";
-import { GROUND_Y, SCENERY_NAMES, ditherAt, drawChest, drawCrystal, drawMascot, sceneryOf } from "./scene-16bit.js";
+import { GROUND_Y, SCENERY_NAMES, ditherAt, drawChest, drawCrystal, sceneryOf } from "./scene-16bit.js";
+import { drawMascot } from "./mascot-16bit.js";
 import {
   WorldStrip, air16, artOf, calm16, cartHtml, clearWipe16, diamondWipe, finishTyping16, forgetColors16, glintCart, goldBurst16,
   irisWipe, isOn16, loadArt, pageScroll16, paintCart, paintCarts, pause16, puff16, setScenery, sfx16, typeText16, watchSize16,
@@ -259,7 +260,7 @@ async function launch(game) {
   // The server only says it is running when the emulator really opened
   if (isRunning(getGameById(game.id)) && consoleBack.isConnected) {
     const w = strip.canvas.getBoundingClientRect();
-    const spot = [w.left + w.width * strip.runner, w.top + (GROUND_Y - 8) * 3];
+    const spot = [w.left + w.width * strip.runner, w.top + (GROUND_Y - 13) * 3];
     await irisWipe(1, 0.2, 420, ...spot);
     await pause16(300);
     await irisWipe(0.2, 0, 180, ...spot);
@@ -383,7 +384,7 @@ async function celebrate(game) {
   goldBurst16(box.left + box.width / 2, box.top + box.height / 2 + pageScroll16());
   const title = els.mainCanvas.querySelector(".gp-title");
   if (title) title.textContent = "Jogo zerado!";
-  strip.jump();
+  strip.cheer();
   await pause16(1700);
   if (title) title.textContent = game.title;
   busy = false;
@@ -635,7 +636,7 @@ async function transition(change) {
 
 // ==================== MOUNTING ====================
 const overlays = [air16, ring, cursor, wipe16];
-const mark = el(`<canvas class="mark16" width="18" height="20" aria-hidden="true"></canvas>`);
+const mark = el(`<canvas class="mark16" width="18" height="21" aria-hidden="true"></canvas>`);
 const mapBtn = document.getElementById("sidebar-map-btn");
 let frameId = 0;
 let lastFrame = 0;
@@ -655,7 +656,7 @@ function start() {
   mounted = true;
   document.body.append(...overlays);
   els.brandBtn.prepend(mark);
-  drawMascot(mark.getContext("2d"), 9, 19, 30, "idle");
+  drawMascot(mark.getContext("2d"), 9, 26, 30, "badge");
   nav.transition = transition;
   nav.heroGame = () => getGameById(current) || getRecentGames()[0] || state.library?.games[0] || null;
   nav.renderMap = () => {

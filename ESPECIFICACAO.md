@@ -145,7 +145,8 @@ flowchart LR
 | `js/pages-16bit.js` | Telas próprias do tema 16-bit: Mapa, fase das Estatísticas e Sala do tesouro |
 | `js/start-16bit.js` | Tela de início do tema 16-bit: logotipo, viagem pelos cenários, entrada e saída |
 | `js/stage-16bit.js` | Peças comuns do tema 16-bit: cores e rótulos tirados das capas, faixa de cenário animada, cartuchos em `<canvas>`, transições, faíscas e texto digitado |
-| `js/scene-16bit.js` | Desenhos do tema 16-bit em pixels, sem DOM: cenários, horas do dia, mascote, cartucho, baú, cristal e tocha |
+| `js/scene-16bit.js` | Desenhos do tema 16-bit em pixels, sem DOM: cenários, horas do dia, cartucho, baú, cristal e tocha |
+| `js/mascot-16bit.js` | Mascote do tema 16-bit (um cartucho vivo): corpo, rosto, braços, tênis e todas as poses |
 | `js/theme-monolith.js` | Comportamento do tema Monolith: o que fica no salão em cada tela, Jogar, sorteio, jogo zerado e comandos. Parado nos outros temas |
 | `js/hall-monolith.js` | O salão em 3D (`SlabHall`): monólitos, luz, reflexos e poeira em WebGL2 puro, sem bibliotecas |
 | `js/arrow-keys.js` | Setas, `Enter` e `Esc` em todos os temas |
@@ -411,7 +412,8 @@ No Cartucho 16-bit, cada cor só redefine a lista de papéis no início de `07-t
 #### Tema Cartucho 16-bit
 Assim como o Portátil 8-bit, muda a forma das telas, e não só as cores. As regras de 6.1 e 6.3 (aresta de luz, interface monocromática, verde só para jogo aberto) valem para o tema Monolith.
 - **Console no topo**: o destaque do Início e o topo da página do jogo viram um console, com o cartucho no slot, uma luz de estado (*Cartucho pronto*, *Trocando*, *Ligando*, *Jogando*) e os botões sobre o plástico.
-- **Mundos**: atrás do cartucho passa um cenário em camadas onde o mascote (o prisma do Monolith) corre e pula; clicar nele também faz pular. O cenário sai do gênero e do título do jogo, com tons tirados da capa, e a hora do dia depende da cor do tema. Na página do jogo, o botão **Cenário** troca o mundo, e a escolha fica no `localStorage` (`monolith.scenes16`). Um print definido como banner vira o fundo padrão daquele jogo.
+- **Mundos**: atrás do cartucho passa um cenário em camadas onde o mascote corre e pula; clicar no cenário também faz pular. O cenário sai do gênero e do título do jogo, com tons tirados da capa, e a hora do dia depende da cor do tema. Na página do jogo, o botão **Cenário** troca o mundo, e a escolha fica no `localStorage` (`monolith.scenes16`). Um print definido como banner vira o fundo padrão daquele jogo.
+- **Mascote** (`mascot-16bit.js`): um cartucho vivo, com o rosto na etiqueta, luvas e tênis. A etiqueta usa a cor da capa do jogo em cena (`world.art`), e o plástico fica dourado se o jogo está zerado. Poses: `idle` (respira, olha em volta e acena), `run`, `jump`, `fall`, `land`, `cheer` (ao zerar um jogo e ao chegar a uma fase do Mapa), `sit` (no kart) e `badge` (ao lado do nome do app). Cada parte ganha seu contorno em `place()` antes da próxima.
 - **Início**: clicar num cartucho o encaixa no console, e o lugar dele na prateleira fica vazio (*No console*). Clicar de novo, ou no cartucho encaixado, abre a página do jogo.
 - **Página do jogo**: ficha em janelas de texto: História (escrita letra por letra na entrada), Minhas anotações, Partidas salvas, Status, Baú e Prints. Marcar como zerado pela primeira vez abre o baú e deixa o cartucho dourado.
 - **JOGAR**: o cartucho sai, leva um sopro e volta, o mascote dispara e a tela fecha em círculo quando o jogo está mesmo rodando. Corre em paralelo à abertura do emulador, sem atrasá-la.

@@ -1,4 +1,4 @@
-/* Pixel art drawn by code: one parallax world per game, the mascot, cartridges and props.
+/* Pixel art drawn by code: one parallax world per game, cartridges and props.
    Everything is drawn into small buffers and scaled up by CSS (3x worlds, 2x cartridges). */
 const WORLD_W = 640; // world loop
 export const WORLD_H = 128;
@@ -654,55 +654,6 @@ export function paintWorld(ctx, world, t, w, h) {
   if (world.floor)
     paintFloor(ctx, world.floor, t, w, top, h);
   paintFx(ctx, world.fx, t, w, h, world.seed);
-}
-
-/* ==================== MASCOT: the Monolith itself, with a scarf ==================== */
-const PAL = { k: "#0b0a12", d: "#221f2e", m: "#3b374b", l: "#77718f", w: "#f4fbff", W: "#ffffff", e: "#0b0a12", r: "#e8404a", R: "#a3222f", y: "#ffc83c", Y: "#b87a16", b: "#ff9d8c" };
-const BODY = [
-  "......kkk.......", ".....klwdk......", "....klmwddk.....", "...klmmwdddk....", "..klmmmwddddk...", "..klmWWwWWddk...", "..klmWewWeddk...", "..klmWewWeddk...",
-  "..klbmmwddbdk...", "..krrrrrrrrrk...", "..kRrrrrrrrRk...", "..klmmmwddddk...", "..klmmmwddddk...", "...kkkkkkkkk....",
-];
-const LEGS = { stand: ["....kyk.kyk.....", "....kyyykyyyk..."], a: ["...kyk....kyk...", "..kyyk....kyyyk."], b: [".....kykyk......", "....kyykyyyk...."], jump: ["...kyk...kyk....", "...kyyk..kyyk..."] };
-const sprite = (ctx, rows, x, y, pal = PAL) => rows.forEach((r, j) => {
-  for (let i = 0; i < r.length; i++)
-    if (r[i] !== ".") {
-      ctx.fillStyle = pal[r[i]];
-      ctx.fillRect(x + i, y + j, 1, 1);
-    }
-});
-/** x, y = feet. pose: run, idle, jump, cheer */
-export function drawMascot(ctx, x, y, t, pose = "idle", dir = 1) {
-  x = Math.round(x);
-  y = Math.round(y);
-  ctx.save();
-  if (dir < 0) {
-    ctx.translate(x * 2, 0);
-    ctx.scale(-1, 1);
-  }
-  const f = Math.floor(t / 5) % 4, legs = pose === "run" ? [LEGS.a, LEGS.b, LEGS.a, LEGS.b][f] : pose === "jump" ? LEGS.jump : LEGS.stand;
-  const bob = pose === "run" ? (f % 2 ? 0 : 1) : pose === "idle" ? (Math.floor(t / 22) % 2 ? 0 : 1) * -0 : 0, top = y - 16 - bob, x0 = x - 8;
-  ctx.fillStyle = "rgba(0,0,0,.28)";
-  ctx.fillRect(x - 6, y, 13, 1);
-  const wind = pose === "run" ? 1 : 0.35; // scarf
-  for (let i = 0; i < 8; i++) {
-    const yy = top + 10 + Math.round(Math.sin(t * 0.22 - i * 0.7) * i * 0.32 + (1 - wind) * i * 0.7);
-    ctx.fillStyle = i % 3 === 2 ? PAL.R : PAL.r;
-    ctx.fillRect(x0 + 1 - i, yy, 1, 2);
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(x0 + 1 - i, yy + 2, 1, 1);
-  }
-  sprite(ctx, legs, x0, y - 2);
-  sprite(ctx, BODY, x0, top);
-  if (pose !== "run" && t % 150 < 7) {
-    ctx.fillStyle = PAL.m;
-    ctx.fillRect(x0 + 5, top + 5, 2, 2);
-    ctx.fillStyle = PAL.d;
-    ctx.fillRect(x0 + 8, top + 5, 2, 2);
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(x0 + 5, top + 7, 2, 1);
-    ctx.fillRect(x0 + 8, top + 7, 2, 1);
-  }
-  ctx.restore();
 }
 
 /* ==================== CARTRIDGE ==================== */

@@ -3,8 +3,9 @@
 import { state, els } from "./state.js";
 import { escapeHtml, getCoverUrl, getGameById } from "./api.js";
 import {
-  GROUND_Y, WORLD_H, buildWorld, cartSize, cssColor, drawCartridge, drawCrystal, drawMascot, mixColor, paintWorld,
+  GROUND_Y, WORLD_H, buildWorld, cartSize, cssColor, drawCartridge, drawCrystal, mixColor, paintWorld,
 } from "./scene-16bit.js";
+import { drawMascot } from "./mascot-16bit.js";
 
 const root = document.documentElement;
 export const calm16 = matchMedia("(prefers-reduced-motion: reduce)");
@@ -134,6 +135,7 @@ export function worldOf(art) {
       img.src = banner;
       world = { ...world, kind: "banner", fx: "none", banner: img, layers: world.layers.slice(-1) };
     }
+    world.art = art; // the mascot takes its color, and its gold
     worlds.set(key, world);
   }
   return worlds.get(key);
@@ -146,6 +148,7 @@ export class WorldStrip {
   constructor(canvas, { runner = 0.62, zoom = 3 } = {}) {
     Object.assign(this, { canvas, zoom, runner, ctx: canvas.getContext("2d"), t: 200, pace: 1 });
     Object.assign(this, { world: null, next: null, y: 0, speed: 0, gem: 200, sparks: [], mosaic: 0 });
+    Object.assign(this, { landing: 0, party: 0 }); // time left in a pose
   }
 
   fit() {
@@ -177,6 +180,19 @@ export class WorldStrip {
     return true;
   }
 
+  /** Jumps for joy, and goes on celebrating for a moment */
+  cheer() {
+    this.party = 150;
+    return this.jump();
+  }
+
+  pose() {
+    if (this.party > 0) return "cheer";
+    if (this.y > 0) return this.speed > -0.6 ? "jump" : "fall";
+    if (this.landing > 0) return "land";
+    return calm16.matches ? "idle" : "run";
+  }
+
   /** d = time since the last frame, in 60ths of a second */
   draw(d) {
     const { ctx, world } = this;
@@ -202,14 +218,19 @@ export class WorldStrip {
     if (this.speed || this.y) {
       this.y += this.speed * d;
       this.speed -= 0.17 * d;
-      if (this.y <= 0) this.y = this.speed = 0;
+      if (this.y <= 0) {
+        this.y = this.speed = 0;
+        this.landing = 7;
+      }
     }
+    this.landing -= d;
+    this.party -= d;
     const feet = ground + 1 - this.y;
     if (world.floor) {
+      drawMascot(ctx, x - 2, feet - 1, this.t, "sit", 1, world.art);
       drawKart(ctx, x, feet, this.t);
-      drawMascot(ctx, x, feet - 6, this.t, "idle");
     } else {
-      drawMascot(ctx, x, feet, this.t * 1.3, this.y > 0 ? "jump" : calm16.matches ? "idle" : "run");
+      drawMascot(ctx, x, feet, this.t * 1.3, this.pose(), 1, world.art);
     }
     this.sparks = this.sparks.filter((s) => (s.age += d) < 26);
     for (const s of this.sparks) {

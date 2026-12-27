@@ -187,7 +187,7 @@
   .topbar-left { gap: 0; }
   .brand { width: 268px; }
   .brand-icon { display: none; }
-  .mark16 { width: 36px; height: 40px; margin-right: 3px; }
+  .mark16 { width: 36px; height: 42px; margin-right: 3px; }
   .brand-text { font: 700 24px/1 var(--px); color: var(--ink); }
   .main-nav { align-items: center; gap: 6px; }
   .main-tab { height: 38px; padding: 0 14px; color: var(--ink-2); clip-path: var(--nick); }

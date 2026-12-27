@@ -5,9 +5,10 @@ import { state, els, nav } from "./state.js";
 import { escapeHtml, formatHoursDetailed, formatIsoDateBr, getGameById } from "./api.js";
 import { applyOrderByIds, getSidebarLayout } from "./sidebar.js";
 import {
-  DAYTIMES, GROUND_Y, PixelLayer, WORLD_H, cssColor, ditherAt, drawFlame, drawMascot, drawPine, drawTree, hashText, hueColor,
+  DAYTIMES, GROUND_Y, PixelLayer, WORLD_H, cssColor, ditherAt, drawFlame, drawPine, drawTree, hashText, hueColor,
   mixColor, paintWorld, seededRandom, shadeOf,
 } from "./scene-16bit.js";
+import { MASCOT_H, drawMascot } from "./mascot-16bit.js";
 import {
   artOf, calm16, cartHtml, daytime16, glintCart, loadArt, pageScroll16, paintCarts, pause16, sfx16, typeText16, watchSize16, worldOf,
 } from "./stage-16bit.js";
@@ -413,7 +414,7 @@ export function renderMap16(startId, onChoose) {
     });
     if (hop > 0) hop -= d;
     const lift = hop > 0 ? Math.sin((hop / 16) * Math.PI) * 6 : 0;
-    drawMascot(ctx, pos.x - left, pos.y - top + 1 - lift, t, walking ? "run" : lift ? "jump" : "idle", facing);
+    drawMascot(ctx, pos.x - left, pos.y - top + 1 - lift, t, walking ? "run" : lift ? "cheer" : "idle", facing, artOf(nodes[at].game));
     signs.style.transform = `translate(${-left * ZOOM}px, ${-top * ZOOM}px)`;
   }
 
@@ -561,8 +562,12 @@ export function layoutResults16({ entering }) {
     tip.hidden = false;
     tip.innerHTML = `<strong>${escapeHtml(date)}</strong>${lines.map((l) => `<span>${escapeHtml(l)}</span>`).join("")}`;
     const half = tip.offsetWidth / 2 + 6;
-    tip.style.left = `${clamp(middle(i) * ZOOM, half, level.clientWidth - half)}px`;
-    tip.style.top = `${Math.max(tip.offsetHeight + 96, (GROUND_Y - topOf(i) - 22) * ZOOM)}px`;
+    const above = (GROUND_Y - topOf(i) - MASCOT_H - 6) * ZOOM;
+    const highest = tip.offsetHeight + 96; // under the title
+    let left = middle(i) * ZOOM;
+    if (above < highest) left += (half + 17 * ZOOM) * (left > level.clientWidth / 2 ? -1 : 1); // no room: beside the mascot
+    tip.style.left = `${clamp(left, half, level.clientWidth - half)}px`;
+    tip.style.top = `${Math.max(highest, above)}px`;
     if (i === chosen) return;
     chosen = i;
     sfx16("jump");
@@ -598,7 +603,7 @@ export function layoutResults16({ entering }) {
         y = topOf(chosen);
       }
     }
-    drawMascot(ctx, x, GROUND_Y - (jumping ? y : topOf(chosen)) + 1, clock, jumping ? "jump" : "idle");
+    drawMascot(ctx, x, GROUND_Y - (jumping ? y : topOf(chosen)) + 1, clock, !jumping ? "idle" : speed > -0.6 ? "jump" : "fall", 1, world.art);
   }
 
   watchSize16(level, () => {

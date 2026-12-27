@@ -375,7 +375,7 @@ async function leave(done) {
   else {
     mine.jump();
     await pause16(330);
-    const middle = { x: innerWidth * Math.max(0, mine.runner), y: innerHeight - 34 * mine.zoom };
+    const middle = { x: innerWidth * Math.max(0, mine.runner), y: innerHeight - 37 * mine.zoom };
     await irisWipe(0.8, 0.05, 420, middle.x, middle.y);
     await pause16(130);
     await irisWipe(0.05, 0, 120, middle.x, middle.y);
