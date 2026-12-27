@@ -5,6 +5,7 @@ Run from repository root:
 """
 import base64
 import http.server
+import importlib.util
 import io
 import json
 import mimetypes
@@ -17,6 +18,7 @@ import time
 import unittest
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
+from unittest import mock
 
 LAUNCHER_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAUNCHER_DIR))
@@ -467,6 +469,60 @@ class MonolithStaticAndPortabilityTests(unittest.TestCase):
                 continue
             txt = p.read_text(encoding="utf-8")
             self.assertIsNone(emoji_rx.search(txt), f"Pictorial emoji found in {p.relative_to(LAUNCHER_DIR)}")
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_launch_retries_when_windows_refuses_breakaway(self):
+        calls = []
+
+        def fake_popen(cmd, **kwargs):
+            calls.append(kwargs["creationflags"])
+            if len(calls) == 1:
+                raise PermissionError(5, "Acesso negado")
+            return "proc"
+
+        with mock.patch.object(server.subprocess, "Popen", fake_popen):
+            self.assertEqual(server.launch_process(["emu.exe"], LAUNCHER_DIR), "proc")
+        self.assertEqual(calls[0] & ~calls[1], server.subprocess.CREATE_BREAKAWAY_FROM_JOB)
+
+    def test_picker_answer_survives_the_windows_code_page(self):
+        import file_picker
+
+        chosen = "C:/Jogos/Pok\u00e9mon \u65e5\u672c"
+        raw = io.BytesIO()
+        pipe = io.TextIOWrapper(raw, encoding="cp1252", write_through=True)
+        with (
+            mock.patch.object(file_picker.tk, "Tk"),
+            mock.patch.object(file_picker.filedialog, "askdirectory", return_value=chosen),
+            mock.patch.object(sys, "argv", ["file_picker.py", "folder", "Pasta"]),
+            mock.patch.object(sys, "stdout", pipe),
+        ):
+            file_picker.main()
+        self.assertEqual(json.loads(raw.getvalue().decode("utf-8"))["paths"], [chosen])
+
+    def test_release_version_and_packaged_paths(self):
+        sys.path.insert(0, str(LAUNCHER_DIR / "tools"))
+        try:
+            import build_release
+        finally:
+            sys.path.pop(0)
+        self.assertEqual(build_release.read_version(), storage.APP_VERSION)
+        self.assertIn(storage.APP_VERSION, build_release.README_TXT.format(version=storage.APP_VERSION))
+
+        # Packaged: the interface comes from the bundle, data/ stays next to the program.
+        with tempfile.TemporaryDirectory() as tmp:
+            app = pathlib.Path(tmp).resolve() / "Monolith"
+            app.mkdir()
+            spec = importlib.util.spec_from_file_location("storage_packaged", LAUNCHER_DIR / "storage.py")
+            packaged = importlib.util.module_from_spec(spec)
+            with (
+                mock.patch.object(sys, "frozen", True, create=True),
+                mock.patch.object(sys, "_MEIPASS", str(app / "_internal"), create=True),
+                mock.patch.object(sys, "executable", str(app / "Monolith.exe")),
+            ):
+                spec.loader.exec_module(packaged)
+            self.assertEqual(packaged.WEB_DIR, app / "_internal" / "web")
+            self.assertEqual(packaged.DATA_DIR, app / "data")
+            self.assertEqual(packaged.PICKER_COMMAND, [str(app / "Monolith.exe"), "--picker"])
 
     def test_zero_hardcoded_personal_paths(self):
         bad_patterns = [re.compile(p, re.I) for p in [r"D:\\Games", r"D:/Games", r"\bgabri\b"]]

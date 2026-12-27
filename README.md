@@ -20,10 +20,17 @@ Cliente desktop portátil para organizar sua coleção de consoles, emuladores, 
 
 ## Requisitos
 - Windows 10/11
-- [Python 3.10+](https://www.python.org/downloads/) (com `pythonw` ou `pyw` no PATH)
+- [Python 3.10+](https://www.python.org/downloads/) (com `pythonw` ou `pyw` no PATH), só para rodar pelo código; a versão com `Monolith.exe` já traz o Python dentro
 - Google Chrome ou Microsoft Edge (para abrir em janela dedicada sem barras do navegador; sem eles, o app abre no navegador padrão)
 
 ## Como usar (100% portátil)
+
+### Baixar pronto (sem instalar o Python)
+1. Na página de [Releases](../../releases/latest), baixe `Monolith-<versão>-windows.zip`.
+2. Extraia o zip inteiro para uma pasta sua (como Documentos) e abra **`Monolith.exe`**. Se o Windows avisar que protegeu o computador, clique em **Mais informações** e **Executar assim mesmo**: o programa não tem assinatura digital paga.
+3. Para atualizar, feche o Monolith e extraia a versão nova por cima. Não apague a pasta `data/`, onde ficam suas configurações e horas de jogo.
+
+### Pelo código
 1. Clone ou baixe este repositório em qualquer pasta do seu PC.
 2. Dê um duplo clique em **`Monolith.vbs`** (ou rode `Criar Atalho.bat` para gerar um atalho **`Monolith.lnk`** com o ícone oficial).
 3. Na aba **GERENCIAR**, escolha a pasta raiz da sua biblioteca (ou use a pasta padrão) e clique em **`+ Criar Emulador`** para configurar seus consoles e jogos.
@@ -51,6 +58,7 @@ Todo o código fica isolado dentro da pasta `Launcher/`:
   - `assets/`, `icon.png`, `favicon.ico`, `favicon.svg` — emblemas e ícones da janela
 - `assets/` — ícone oficial (`monolith.svg`, `monolith.png` e `monolith.ico`)
 - `tools/render_icons.py` — ferramenta de desenvolvimento onde fica o desenho do ícone; gera todos os arquivos de ícone (requer Chrome/Edge e Pillow)
+- `tools/build_release.py` — monta o zip de download com o `Monolith.exe` em `dist/` (requer PyInstaller)
 - `data/` *(ignorado pelo Git)* — `config.json`, `state.json`, cache de capas e perfil do app
 
 ROMs, emuladores, screenshots e backups de saves ficam na pasta da biblioteca (`Arquivos/<Console>/` por padrão), fora do `Launcher/`.
@@ -61,5 +69,14 @@ A partir da pasta acima de `Launcher/`:
 ```powershell
 python -m unittest discover -s Launcher/tests -v
 ```
+
+## Gerar o zip de download
+Suba `APP_VERSION` em `storage.py` e rode, na mesma pasta dos testes:
+
+```powershell
+python Launcher/tools/build_release.py
+```
+
+O zip sai em `Launcher/dist/`. Anexe esse arquivo a uma Release do GitHub; não compacte a pasta `Launcher/` à mão, porque ela contém seus dados pessoais em `data/`.
 
 A documentação técnica completa está em [`ESPECIFICACAO.md`](ESPECIFICACAO.md).

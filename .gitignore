@@ -1,6 +1,9 @@
 # Dados locais do usuário (configuração pessoal, histórico, listas, capas em cache, saves, prints e perfil do navegador)
 data/
 
+# Zip de download montado por tools/build_release.py
+dist/
+
 # Cache Python e atalhos Windows com caminhos absolutos
 __pycache__/
 *.pyc

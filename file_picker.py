@@ -77,7 +77,8 @@ def main():
             paths = [res]
 
     root.destroy()
-    print(json.dumps({"paths": paths}, ensure_ascii=False))
+    # Plain ASCII on purpose: a pipe uses the Windows code page, which breaks accented folders.
+    print(json.dumps({"paths": paths}))
 
 
 if __name__ == "__main__":

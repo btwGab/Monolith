@@ -21,11 +21,11 @@ O **Monolith** é um hub unificado de jogos de emulação projetado para oferece
 | Requisito | Especificação |
 | :--- | :--- |
 | **Sistema Operacional** | Windows 10 ou Windows 11 (x64) |
-| **Runtime** | Python 3.10+ (`pythonw` no `PATH`, ou o Python Launcher `pyw` como alternativa) |
+| **Runtime** | Python 3.10+ (`pythonw` no `PATH`, ou o Python Launcher `pyw` como alternativa). Dispensado na versão empacotada (`Monolith.exe`, seção 3.3) |
 | **Navegador App Mode** | Google Chrome (prioridade) ou Microsoft Edge, usado em modo `--app --start-maximized`; fallback automático para o navegador padrão |
 | **Extração de Arquivos** | Nativa para `.zip` (`zipfile` do Python) e via `tar` nativo do Windows para `.7z` e `.rar` |
 | **Seletor de Arquivos** | `tkinter` (incluso na instalação padrão do Python para Windows) |
-| **Dependências `pip` / `npm`** | Nenhuma |
+| **Dependências `pip` / `npm`** | Nenhuma para usar o app; PyInstaller só para montar o zip de download |
 | **Rede** | Opcional (apenas para busca automática de capas e sinopses) |
 
 ### 2.2 Monolith Android (Companion App — `LauncherAndroid/`)
@@ -81,6 +81,16 @@ flowchart LR
    - Ao fechar a janela do Monolith (`×` nativo do Windows ou `Alt + F4`), o `launch.pyw` detecta o encerramento via `proc.wait()`, executa `flush_active_sessions()` (gravando o tempo de qualquer jogo ainda aberto) e desliga o `ThreadingHTTPServer` sem deixar processos órfãos.
    - Se o servidor já estava rodando (outra janela aberta) e o código não mudou, a nova janela apenas se conecta a ele, sem assumir o controle do seu ciclo de vida.
 
+### 3.3 Versão Empacotada (`Monolith.exe`)
+`tools/build_release.py` gera `dist/Monolith-<versão>-windows.zip` com o PyInstaller (pasta com `Monolith.exe`, `_internal/` e `LEIA-ME.txt`), para quem não tem Python. O código é o mesmo; `storage.FROZEN` indica que está empacotado, e muda só isto:
+- **Caminhos**: a interface vem de dentro do pacote (`RESOURCE_DIR/web`) e `data/` fica ao lado do `Monolith.exe`. A raiz dos caminhos relativos continua sendo a pasta acima, então extrair uma versão nova por cima preserva os dados.
+- **Seletor de arquivos**: sem um Python separado, o `Monolith.exe` abre a si mesmo com `--picker` (`PICKER_COMMAND`).
+- **Emuladores**: o empacotador faz o Windows procurar DLLs na pasta do app, e os programas abertos herdariam isso; `restore_child_environment` desfaz antes de qualquer jogo abrir.
+- **Atualização**: `codeMtime` usa a data do `Monolith.exe`.
+- **Conferência**: o script monta tudo em uma pasta temporária, só com o código, e não gera o zip se faltar arquivo da interface, se houver dado pessoal ou se algum arquivo (inclusive o código compactado no `.exe`) contiver caminhos do computador de quem gerou.
+
+O número da versão fica em `APP_VERSION` (`storage.py`) e aparece nas propriedades do `.exe` e em `/api/health`. Nas duas versões, se a pasta não permitir gravação (como Arquivos de Programas), o app avisa e fecha.
+
 ---
 
 ## 4. Estrutura de Arquivos e Organização de Dados
@@ -111,6 +121,7 @@ flowchart LR
 | `tools/render_pixel_font.py` | Ferramenta de desenvolvimento (não usada pelo app): desenha a fonte pixel própria do tema Cartucho 16-bit, com acentos do português, e grava `web/fonts/`. Só biblioteca padrão |
 | `tools/render_8bit_font.py` | O mesmo para a letra quadrada do tema Portátil 8-bit (`monolith-8bit.ttf`). Usa o gravador de TrueType do arquivo acima |
 | `tools/render_round_font.py` | O mesmo para a letra redonda do tema Canais (`monolith-redonda-500.ttf` e `-700.ttf`) |
+| `tools/build_release.py` | Ferramenta de desenvolvimento (não usada pelo app): monta e confere o zip de download com o `Monolith.exe` (seção 3.3). Requer PyInstaller |
 
 #### Frontend Web (`Launcher/web/`)
 | Arquivo | Responsabilidade |
@@ -529,6 +540,7 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 | Escolha do artigo da Wikipédia, gêneros e ano | `covers.py` (`find_game_entity`, `WD_GAME_TYPES`, `CONSOLE_PLATFORM_LABELS`, `WD_GENRE_KEYWORDS`); ao mudar a regra, subir `META_VERSION` para refazer os dados antigos |
 | Checagem de BIOS de um novo emulador | `bios_check.py` (`check_console` e uma função `check_<emulador>`), `web/js/emulators-manage.js` (`renderBiosStatus`) |
 | Regra de detecção de saves ou prints | `saves_media.py` |
+| Nova versão para download | Subir `APP_VERSION` em `storage.py` e rodar `python Launcher/tools/build_release.py`; o zip sai em `Launcher/dist/` (ignorado pelo Git) |
 | Novo ícone vetorial da interface | `web/icons.js` (`ICONS`) |
 | Ícone do aplicativo | Editar `build_svg` / `FACET_HALF_WIDTH` em `tools/render_icons.py` e rodar `python Launcher/tools/render_icons.py` (use `--preview` para conferir antes); se a geometria mudar, ajustar também o SVG da tela de início em `web/index.html` (`#boot-intro`) |
 | Tela de início | Regras em `web/boot.js`. Monolith: `web/index.html` (`#boot-intro`) e `web/css/06-stats-hof-boot.css` (seção *MONOLITH BOOT INTRO*). Outros temas: `web/js/start-16bit.js`, `web/js/start-8bit.js` e `web/js/start-canais.js` |
@@ -552,12 +564,13 @@ A partir da raiz do projeto, execute:
 python -m unittest discover -s Launcher/tests -v
 ```
 
-A suíte (32 testes) executa em ~2 segundos em diretórios temporários isolados (sem tocar seus dados reais) e valida:
+A suíte (36 testes) executa em poucos segundos em diretórios temporários isolados (sem tocar seus dados reais) e valida:
 - Gravação de sessões, tempo de jogo, Hall da Fama e preferências (`bootIntro`, `cover3dEffect`, `theme`, `colors`, `crtLines`, `pixelCoversColor`), conversão das preferências antigas, e toda cor de cada tema aceita pelo servidor e com CSS próprio.
 - Persistência de listas com chaves de ícones vetoriais.
 - Upload/banner/exclusão de screenshots por console (`Arquivos/<Console>/Screenshots/<Jogo>/`).
 - Backups por console com limite automático de **3 arquivos**, restauração e exclusão.
 - Rota de encerramento do servidor (`/api/shutdown`).
+- Caminhos e versão do app empacotado, seletor de arquivos com acentos no caminho e abertura do emulador quando o Windows recusa separá-lo do grupo de processos.
 - Bloqueio de requisições de outros sites: `Origin` externo ou `null`, porta errada, `Host` falso, `Sec-Fetch-Site: cross-site` e `Content-Type` diferente de JSON recebem `403` sem alterar `config.json` nem desligar o servidor; requisições da própria janela continuam aceitas.
 - Escolha do artigo da Wikipédia sem rede (títulos de ROM, séries descartadas, ano mais antigo, gêneros, falha de conexão não apaga dados) e checagem de BIOS do DuckStation, PCSX2 e da família yuzu em pastas temporárias, incluindo a cópia.
 - MIME types corretos para `.svg`, `.js` e `.ttf`, arquivos citados no CSS existentes, integridade de HTML/SVG/CSS, validação cruzada de `import`/`export` dos ES Modules em `web/js/`, ausência total de emojis pictóricos e ausência de caminhos pessoais fixos.

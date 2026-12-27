@@ -15,7 +15,7 @@ import storage
 from scanner import clean_game_title, extract_switch_title_id, format_size, path_size
 from storage import (
     CREATE_NO_WINDOW,
-    PICKER_SCRIPT,
+    PICKER_COMMAND,
     get_library_root,
     load_config,
     resolve_config_path,
@@ -28,7 +28,7 @@ from storage import (
 
 def run_native_picker(mode: str, title: str) -> list[str]:
     proc = subprocess.run(
-        [sys.executable, str(PICKER_SCRIPT), mode, title],
+        [*PICKER_COMMAND, mode, title],
         capture_output=True,
         text=True,
         encoding="utf-8",

@@ -8,9 +8,15 @@ import sys
 import threading
 from pathlib import Path
 
-LAUNCHER_DIR = Path(__file__).resolve().parent
+APP_VERSION = "1.0.0"
+
+# The release build (tools/build_release.py) runs as Monolith.exe: the interface files come
+# bundled in a folder of their own, while data/ always stays next to the program.
+FROZEN = bool(getattr(sys, "frozen", False))
+LAUNCHER_DIR = Path(sys.executable if FROZEN else __file__).resolve().parent
+RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", LAUNCHER_DIR)) if FROZEN else LAUNCHER_DIR
 ROOT_DIR = LAUNCHER_DIR.parent
-WEB_DIR = LAUNCHER_DIR / "web"
+WEB_DIR = RESOURCE_DIR / "web"
 DATA_DIR = LAUNCHER_DIR / "data"
 COVERS_DIR = DATA_DIR / "covers"
 LEGACY_SCREENSHOTS_DIR = DATA_DIR / "screenshots"
@@ -18,9 +24,10 @@ LEGACY_BACKUPS_DIR = DATA_DIR / "backups"
 CONFIG_PATH = DATA_DIR / "config.json"
 LEGACY_CONFIG_PATH = LAUNCHER_DIR / "config.json"
 STATE_PATH = DATA_DIR / "state.json"
-PICKER_SCRIPT = LAUNCHER_DIR / "file_picker.py"
+PICKER_COMMAND = [sys.executable, "--picker"] if FROZEN else [sys.executable, str(LAUNCHER_DIR / "file_picker.py")]
 
-sys.path.insert(0, str(LAUNCHER_DIR))
+if not FROZEN:
+    sys.path.insert(0, str(LAUNCHER_DIR))
 import covers  # noqa: E402
 import saves_media  # noqa: E402
 import themes  # noqa: E402

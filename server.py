@@ -19,8 +19,8 @@ mimetypes.add_type("image/svg+xml", ".svg")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("font/ttf", ".ttf")
 
-LAUNCHER_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(LAUNCHER_DIR))
+if not getattr(sys, "frozen", False):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bios_check  # noqa: E402
 import covers  # noqa: E402
@@ -51,16 +51,18 @@ from scanner import (  # noqa: E402
     stable_game_id,
 )
 from storage import (  # noqa: E402
+    APP_VERSION,
     CONFIG_LOCK,
     CONFIG_PATH,
     COVERS_DIR,
     CREATE_NO_WINDOW,
     DATA_DIR,
     DETACHED_FLAGS,
+    FROZEN,
+    LAUNCHER_DIR,
     LEGACY_BACKUPS_DIR,
     LEGACY_CONFIG_PATH,
     LEGACY_SCREENSHOTS_DIR,
-    PICKER_SCRIPT,
     ROOT_DIR,
     STATE_LOCK,
     STATE_PATH,
@@ -119,12 +121,13 @@ def try_fetch_cover(game: dict, console: dict) -> Path | None:
 
 def launch_process(cmd: list[str], cwd: Path) -> subprocess.Popen:
     if os.name == "nt":
-        return subprocess.Popen(
-            cmd,
-            cwd=str(cwd),
-            creationflags=DETACHED_FLAGS,
-            close_fds=True,
-        )
+        try:
+            return subprocess.Popen(cmd, cwd=str(cwd), creationflags=DETACHED_FLAGS, close_fds=True)
+        except PermissionError:
+            # Windows refuses to break away when Monolith itself was opened by a program that
+            # keeps its children in a closed group (some launchers do): open it inside the group.
+            flags = DETACHED_FLAGS & ~getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
+            return subprocess.Popen(cmd, cwd=str(cwd), creationflags=flags, close_fds=True)
     return subprocess.Popen(cmd, cwd=str(cwd), start_new_session=True)
 
 
@@ -337,7 +340,7 @@ APP = LauncherState()
 SERVER_CODE_MTIME = max(
     int(p.stat().st_mtime)
     for p in (
-        LAUNCHER_DIR / "server.py",
+        Path(sys.executable if FROZEN else __file__),
         LAUNCHER_DIR / "storage.py",
         LAUNCHER_DIR / "scanner.py",
         LAUNCHER_DIR / "installer.py",
@@ -439,6 +442,7 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             self.send_json({
                 "ok": True,
                 "app": APP.config.get("appName", "Monolith"),
+                "version": APP_VERSION,
                 "codeMtime": SERVER_CODE_MTIME,
             })
             return

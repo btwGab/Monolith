@@ -9,10 +9,44 @@ import webbrowser
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-LAUNCHER_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(LAUNCHER_DIR))
+FROZEN = bool(getattr(sys, "frozen", False))
+if not FROZEN:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import server  # noqa: E402
+if __name__ == "__main__" and sys.argv[1:2] == ["--picker"]:
+    # Monolith.exe opens itself again to show the file dialogs (there is no separate Python).
+    import file_picker
+
+    del sys.argv[1]
+    file_picker.main()
+    sys.exit(0)
+
+try:
+    import server  # noqa: E402
+except PermissionError:
+    if os.name == "nt":
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(
+            None,
+            "O Monolith não consegue salvar os dados nesta pasta.\n\n"
+            "Mova a pasta do Monolith para outro lugar, como Documentos, e abra de novo.",
+            "Monolith",
+            0x10,
+        )
+    sys.exit(1)
+
+
+def restore_child_environment() -> None:
+    """The packaged program makes Windows look for DLLs in its own folder first and points Tcl/Tk
+    there, and everything it opens inherits that. Undo it, so emulators use their own files."""
+    if FROZEN and os.name == "nt":
+        import ctypes
+
+        for name in ("TCL_LIBRARY", "TK_LIBRARY"):
+            os.environ.pop(name, None)
+
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
 
 
 def get_running_health(port: int) -> dict | None:
@@ -138,6 +172,7 @@ def maximize_app_window(pid: int, title: str = "Monolith", timeout: float = 15.0
 
 
 def main():
+    restore_child_environment()
     cfg = server.load_config()
     port = int(cfg.get("port", 47821))
     url = f"http://127.0.0.1:{port}/"
@@ -164,7 +199,7 @@ def main():
             time.sleep(0.05)
 
     browser = find_app_browser()
-    profile_dir = LAUNCHER_DIR / "data" / "app_profile"
+    profile_dir = server.DATA_DIR / "app_profile"
     profile_dir.mkdir(parents=True, exist_ok=True)
 
     if browser:
