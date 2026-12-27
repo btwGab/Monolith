@@ -150,7 +150,8 @@ flowchart LR
 | `js/theme-monolith.js` | Comportamento do tema Monolith: o que fica no salão em cada tela, Jogar, sorteio, jogo zerado e comandos. Parado nos outros temas |
 | `js/hall-monolith.js` | O salão em 3D (`SlabHall`): monólitos, luz, reflexos e poeira em WebGL2 puro, sem bibliotecas |
 | `js/arrow-keys.js` | Setas, `Enter` e `Esc` em todos os temas |
-| `js/art-8bit.js` | Desenhos do tema Portátil 8-bit em 4 tons: mascote, cenários, horta, façanhas e letreiro |
+| `js/art-8bit.js` | Desenhos do tema Portátil 8-bit em 4 tons: cenários, horta, façanhas e letreiro |
+| `js/mascot-8bit.js` | Mascote do tema Portátil 8-bit: corpo, rosto da caixa de texto e todas as poses |
 | `js/covers-8bit.js` | Capas e medalhas em pixels do tema Portátil 8-bit, e a passagem dos tons para as cores |
 | `js/stage-8bit.js` | Telas vivas do tema Portátil 8-bit: palco do Início, níveis, façanhas, horta, vitrine de medalhas, faixas das outras páginas e efeitos de tela cheia |
 | `js/start-8bit.js` | Tela de início do tema Portátil 8-bit (quem decide quando ela aparece é o `boot.js`) |
@@ -432,9 +433,10 @@ Assim como o Portátil 8-bit, muda a forma das telas, e não só as cores. As re
 A janela é um console de bolso, e um mascote (um prisma de cachecol) vive dentro da tela.
 
 - **4 tons**: tudo usa só `--c0` (fundo), `--c1`, `--c2` e `--c3` (texto). Cores de verdade só no jogo em destaque, no item escolhido, nas medalhas e na luz da bateria.
-- **Desenhos por código**: `art-8bit.js` guarda um tom por pixel e desenha o mascote, 12 cenários (o mesmo sorteio por gênero do tema 16-bit, `sceneryOf`), a horta, os ícones das façanhas e o letreiro. Os tons são papéis (0 é o fundo, 3 é a tinta), então a mesma arte serve para telas escuras e claras.
+- **Desenhos por código**: `art-8bit.js` guarda um tom por pixel e desenha 12 cenários (o mesmo sorteio por gênero do tema 16-bit, `sceneryOf`), a horta, os ícones das façanhas e o letreiro. Os tons são papéis (0 é o fundo, 3 é a tinta), então a mesma arte serve para telas escuras e claras.
 - **Capas em pixels**: `covers-8bit.js` reduz cada capa em um `<canvas>` sobre a imagem original, com pontilhado para caber nos 4 tons. A capa escolhida (mouse, teclado ou controle) se dissolve nas cores reais e volta ao sair. A opção **Capas sempre coloridas** em Aparência mantém todas com cor. Só são convertidas as capas perto de aparecer, para bibliotecas grandes abrirem rápido.
 - **Moldura**: a luz da bateria fica acesa enquanto houver jogo aberto. Os comandos de teclado ficam embaixo e dão lugar aos do controle quando há um conectado.
+- **Mascote** (`mascot-8bit.js`): prisma visto de canto, com o rosto na face larga, cachecol, luvas e botas. Poses de `drawHero`: `idle` (respira, olha em volta e acena), `run`, `jump`, `cheer`, `play` (joga em um portátil), `water` (rega a horta) e `sleep` (gorro e "z"). Usa a medalha no peito quando o jogo do palco ou do Hall está zerado. Uma linha da cor do fundo contorna a figura para ela não sumir no cenário. O rosto da caixa de texto é o `drawFace`.
 - **Caixa de texto**: o rosto do mascote descreve o item escolhido (console, nível, tempo, última vez, zerado). Por isso os cards não têm nome embaixo.
 - **Início**: o destaque é um palco com o cenário do jogo, o mascote e a capa. `←` e `→` (ou **Trocar jogo**) chamam os últimos 8 jogos jogados, completados com outros da biblioteca até 6. Com um jogo aberto, o mascote joga também; sem uso, ele dorme.
 - **Níveis**: cada jogo e o jogador têm um nível pelo tempo jogado, `1 + √(minutos / 6)`, até 99 (`levelOf`). É só uma leitura do tempo já gravado, nada novo é salvo. Ao fechar um jogo que subiu de nível, a caixa de texto avisa, com som próprio.

@@ -6,7 +6,8 @@
 import { state, els, nav } from "./state.js";
 import { wireArrowKeys } from "./arrow-keys.js";
 import { formatHoursDetailed, formatIsoDateBr, formatRelativeTime, getGameById } from "./api.js";
-import { drawFace, palette, readPalette, showBoard } from "./art-8bit.js";
+import { palette, readPalette, showBoard } from "./art-8bit.js";
+import { drawFace } from "./mascot-8bit.js";
 import { allCanvases, draw8, loadPicture, paintCovers, pictures, redrawVisible, tint8 } from "./covers-8bit.js";
 import {
   animate8, award8, awake8, blocks8, calm8, clearEffects8, curtain8, featsOf, idle8, layoutBanner8, layoutCase8, layoutHome8,

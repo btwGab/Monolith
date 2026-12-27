@@ -6,7 +6,8 @@ import { escapeHtml, formatHoursDetailed, formatIsoDateBr, formatRelativeTime, g
 import { renderContinueHero, wireHeroPlay } from "./home.js";
 import { pickRandomGame } from "./stats.js";
 import { sceneryOf } from "./scene-16bit.js";
-import { Board, drawFace, drawGarden, drawHero, drawPlinth, drawScene, featIcon, noise8, palette, showBoard } from "./art-8bit.js";
+import { Board, drawGarden, drawPlinth, drawScene, featIcon, noise8, palette, showBoard } from "./art-8bit.js";
+import { drawFace, drawHero } from "./mascot-8bit.js";
 import { draw8, loadPicture, newCanvas, paintCovers, pictures, tint8, whenNear } from "./covers-8bit.js";
 
 export const ZOOM8 = 4; // screen pixels per pixel of the scenery
@@ -204,7 +205,7 @@ function paintStage(hero, w, h, t) {
     drawPlinth(b, heroX, floor, 15);
     const pose = t < mood.until ? mood.pose : isRunning(game) ? "play" : idle8() > 45000 ? "sleep" : "idle";
     const hop = pose === "jump" ? Math.round(Math.abs(Math.sin((mood.until - t) * 0.8)) * 7) : pose === "cheer" ? (t % 4 < 2 ? 4 : 0) : 0;
-    drawHero(b, heroX, floor - hop, t, pose);
+    drawHero(b, heroX, floor - hop, t, pose, false, game?.completed);
   }
   puffs = puffs.filter((p) => p.life-- > 0);
   for (const p of puffs) {
@@ -345,8 +346,8 @@ export function layoutStats8(entering) {
     const soil = drawGarden(b, days, chosen, entering && !calm8.matches ? (t - born) / 12 : 1, t);
     const cell = w / days.length;
     const plant = Math.floor((chosen < 0 ? days.length - 1 : chosen) * cell + cell / 2);
-    const mirrored = plant < 22;
-    const goal = plant + (mirrored ? 17 : -17);
+    const mirrored = plant < 40;
+    const goal = plant + (mirrored ? 27 : -27); // the water falls on the plant
     if (!gardener || calm8.matches) gardener = goal;
     const gap = goal - gardener;
     const walking = Math.abs(gap) > 2;
@@ -436,7 +437,7 @@ function paintSpot(w, h, t, medal) {
   }
   b.rect(0, floor, w, h - floor, (i, y) => (y < 1 ? 3 : 1));
   const cheer = won && tick < spinUntil + 10;
-  drawHero(b, x + 34, floor + 4, t, cheer ? "cheer" : won ? "idle" : "sleep", true);
+  drawHero(b, x + 38, floor + 4, t, cheer ? "cheer" : won ? "idle" : "sleep", true, won);
   return b;
 }
 
@@ -477,9 +478,10 @@ export function layoutBanner8(kind) {
   addView(header, (w, h, t) => {
     const floor = h - 5;
     const b = drawScene(kind, w, h, floor, t);
-    const from = (plate.offsetLeft + plate.offsetWidth) / ZOOM8 + 14;
     const below = tools.offsetTop >= plate.offsetTop + plate.offsetHeight;
-    const to = Math.max(from + 1, below ? w - 14 : (tools.offsetLeft - 8) / ZOOM8 - 14);
+    const right = (node) => node.offsetLeft + node.offsetWidth;
+    const from = Math.max(right(plate), below ? right(tools) : 0) / ZOOM8 + 22;
+    const to = Math.max(from + 1, below ? w - 20 : (tools.offsetLeft - 8) / ZOOM8 - 20);
     // Walks from one side to the other, resting at each end
     const way = Math.max(1, to - from);
     const lap = Math.ceil(way / 2) + 30;

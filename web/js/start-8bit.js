@@ -2,7 +2,8 @@
    night where the mascot reaches the monolith. boot.js decides when it is shown and which key
    leaves it; this file only draws. */
 import { state } from "./state.js";
-import { Board, drawHero, drawPrism, drawTitle, palette, readPalette, showBoard, titleWidth } from "./art-8bit.js";
+import { Board, drawPrism, drawTitle, palette, readPalette, showBoard, titleWidth } from "./art-8bit.js";
+import { drawHero } from "./mascot-8bit.js";
 import { blocks8, calm8, levelOf, sfx8, wait8, ZOOM8 } from "./stage-8bit.js";
 
 const STEP_MS = 50;

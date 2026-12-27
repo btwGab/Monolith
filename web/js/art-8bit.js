@@ -93,17 +93,6 @@ export function showBoard(canvas, board, fade = palette.fade) {
   ctx.putImageData(out, 0, 0);
 }
 
-// ==================== THE MASCOT: A LITTLE PRISM WITH A SCARF ====================
-const HERO_W = 16;
-const LEGS = {
-  stand: ["..33....33..", "..33....33..", ".333....333."],
-  a: ["..33....33..", ".33......33.", "333......333"],
-  b: ["....3333....", "....3333....", "...33.333..."],
-  up: ["..33....33..", "..333..333..", "............"],
-};
-const POCKET = ["333333333", "300000003", "302222203", "302112203", "302222203", "300000003", "333333333"];
-const CAN = ["....33..", "...3..3.", "3.333333", "33322223", ".3322223", "..322223", "..333333"];
-
 /** One prism: top face, two sides and the light seam on the edge between them. */
 export function drawPrism(b, x, y, w, h, { seam = 3, left = 1, right = 0, top = 2, seamW = 2 } = {}) {
   const mid = (w - 1) / 2;
@@ -120,75 +109,6 @@ export function drawPrism(b, x, y, w, h, { seam = 3, left = 1, right = 0, top = 
       b.p(x + i, y + j, typeof c === "function" ? c(i, j) : c);
     }
   }
-}
-
-/** x, y: the feet, at the middle. pose: idle, run, jump, cheer, play, water, sleep. */
-export function drawHero(b, x, y, t, pose = "idle", flip = false) {
-  const step = Math.floor(t / 2) % 4;
-  const legs = pose === "run" ? [LEGS.a, LEGS.b, LEGS.a, LEGS.b][step] : pose === "jump" || pose === "cheer" ? LEGS.up : LEGS.stand;
-  const breath = pose === "idle" || pose === "sleep" ? Math.floor(t / 5) % 2 : pose === "run" ? step % 2 : 0;
-  const s = new Board(38, 30);
-  const x0 = 11;
-  const y0 = 4 + breath;
-  // Scarf, blown backwards
-  const wind = pose === "run" || pose === "jump" ? 0 : 1;
-  for (let i = 0; i < 9; i++) {
-    const yy = y0 + 13 + Math.round(Math.sin(t * 0.9 - i * 0.8) * i * 0.18 + wind * i * 0.45);
-    s.rect(x0 + 1 - i, yy, 1, 3, 2);
-    s.p(x0 + 1 - i, yy - 1, 3);
-    s.p(x0 + 1 - i, yy + 3, 3);
-  }
-  s.art(legs, x0 + 2, 27 - 1);
-  drawPrism(s, x0, y0, HERO_W, 23);
-  s.rect(x0, y0 + 13, HERO_W, 3, (i, j) => (i === 0 || i === HERO_W - 1 ? 3 : j === 1 ? 2 : 3));
-  // Eyes
-  const shut = pose === "sleep" || (t % 34 < 2 && pose === "idle");
-  const look = pose === "play" || pose === "water" ? 1 : 0;
-  for (const ex of [4, 10]) {
-    if (shut) s.rect(x0 + ex, y0 + 11, 2, 1, 3);
-    else s.rect(x0 + ex, y0 + 9 + look, 2, 3, 3);
-  }
-  if (pose === "cheer") {
-    s.line(x0 - 1, y0 + 12, x0 - 4, y0 + 6, 3);
-    s.line(x0 - 2, y0 + 12, x0 - 5, y0 + 6, 3);
-    s.line(x0 + 16, y0 + 12, x0 + 19, y0 + 6, 3);
-    s.line(x0 + 17, y0 + 12, x0 + 20, y0 + 6, 3);
-  } else if (pose === "play") {
-    s.art(POCKET, x0 + 4, y0 + 15 + (Math.floor(t / 3) % 2));
-    if (t % 8 < 4) s.p(x0 + 8, y0 + 18 + (Math.floor(t / 3) % 2), 3);
-  } else if (pose === "water") {
-    s.art(CAN, x0 + 15, y0 + 10, true);
-    for (let i = 0; i < 4; i++) s.p(x0 + 24 + (i % 2), y0 + 13 + ((t * 2 + i * 3) % 12), 2);
-  } else if (pose === "sleep") {
-    const z = Math.floor(t / 4) % 4;
-    s.art(["333", ".3.", "333"], x0 + 17 + z, 6 - z);
-  }
-  if (flip) {
-    const f = new Board(s.w, s.h);
-    for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) f.px[j * s.w + (s.w - 1 - i)] = s.px[j * s.w + i];
-    b.blit(f, Math.round(x) - (38 - 19), Math.round(y) - 29);
-  } else b.blit(s, Math.round(x) - 19, Math.round(y) - 29);
-}
-
-/** The face beside the text. mood: calm, talk, happy, wow, sleep, busy. */
-export function drawFace(t, mood = "calm", talking = false) {
-  const b = new Board(22, 22, 0);
-  drawPrism(b, 0, -8, 22, 46, { seam: (i, j) => (j < 15 ? 3 : 1), seamW: 2 });
-  b.rect(0, 19, 22, 3, (i, j) => (j === 0 ? 3 : 2));
-  const blink = t % 30 < 2;
-  for (const x of [4, 14]) { // 4 wide each, the same distance from the middle
-    if (mood === "sleep" || blink) b.rect(x, 13, 4, 1, 3);
-    else if (mood === "happy") b.art([".33.", "3..3"], x, 11);
-    else if (mood === "wow") {
-      b.rect(x, 9, 4, 5, 3);
-      b.rect(x + 1, 11, 2, 2, 0);
-    } else b.rect(x + (mood === "busy" ? (Math.floor(t / 4) % 3) - 1 : 0), 8, 4, 5, (i, j) => (i === 1 && j === 1 ? 0 : 3));
-  }
-  const mouth = talking && t % 4 < 2;
-  if (mouth || mood === "wow") b.rect(9, 15, 4, 3, (i, j) => (j === 1 && i > 0 && i < 3 ? 0 : 3));
-  else if (mood === "happy") b.art(["3....3", ".3333."], 8, 15);
-  else b.rect(9, 16, 4, 1, 3);
-  return b;
 }
 
 // ==================== PIECES OF SCENERY ====================
