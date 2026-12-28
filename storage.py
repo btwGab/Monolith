@@ -432,6 +432,8 @@ def default_state(config: dict) -> dict:
             "bootIntro": True,
             "crtLines": False,
             "pixelCoversColor": False,
+            "updateCheck": True,
+            "updateSkipped": "",
         },
         "coverMisses": {},
         "coverEngineVersion": covers.COVER_ENGINE_VERSION,

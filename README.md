@@ -16,6 +16,7 @@ Cliente desktop portátil para organizar sua coleção de consoles, emuladores, 
 - **Checagem de BIOS:** a aba Emuladores avisa quando falta a BIOS do PS1/PS2, as chaves e o firmware do Switch ou o firmware do PS3, mostra a pasta onde o emulador procura e copia o arquivo para lá se ele já estiver em outro lugar do PC.
 - **Gerenciador integrado:** adicione jogos (com extração inteligente de `.zip`/`.7z`/`.rar`), remova com segurança para a Lixeira, troque emuladores ou crie novos consoles a partir de 14 presets.
 - **Capas automáticas multi-fonte:** Tinfoil, GameTDB, Libretro Thumbnails e Wikipédia, além de upload local ou URL.
+- **Aviso de versão nova:** ao abrir, o app consulta a página de Releases e avisa se houver atualização, sem enviar nenhum dado seu. Dá para desligar em **Aparência**.
 - **Seguro por padrão:** servidor acessível só pelo próprio PC (`127.0.0.1`) e que recusa requisições vindas de outros sites abertos no navegador.
 
 ## Requisitos
@@ -47,13 +48,14 @@ Todo o código fica isolado dentro da pasta `Launcher/`:
 - `covers.py` — buscador de capas e metadados multi-fonte
 - `saves_media.py` — screenshots e backup/restauração de saves
 - `themes.py` — temas do app e cores de cada um
+- `updates.py` — aviso de versão nova (última Release do GitHub)
 - `presets.py` — catálogo de consoles e perfis de emuladores
 - `file_picker.py` — seletor nativo do Windows
 - `config.example.json` — modelo mínimo de configuração
 - `tests/` — suíte automatizada (`unittest`)
 - `web/` — frontend sem etapa de build:
   - `index.html`, `styles.css` (importa os módulos de `css/`)
-  - `js/` — módulos da interface (`main.js`, `api.js`, `state.js`, `sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`, `theme-16bit.js`, `pages-16bit.js`, `stage-16bit.js`, `scene-16bit.js`, `mascot-16bit.js`, `start-16bit.js`, `theme-8bit.js`, `stage-8bit.js`, `mascot-8bit.js`, `covers-8bit.js`, `art-8bit.js`, `start-8bit.js`, `theme-monolith.js`, `hall-monolith.js`, `theme-canais.js`, `wall-canais.js`, `channel-canais.js`, `pages-canais.js`, `start-canais.js`, `stage-canais.js`, `scene-canais.js`, `arrow-keys.js`)
+  - `js/` — módulos da interface (`main.js`, `api.js`, `state.js`, `sidebar.js`, `home.js`, `game-page.js`, `emulators-manage.js`, `stats.js`, `modals.js`, `update.js`, `theme-16bit.js`, `pages-16bit.js`, `stage-16bit.js`, `scene-16bit.js`, `mascot-16bit.js`, `start-16bit.js`, `theme-8bit.js`, `stage-8bit.js`, `mascot-8bit.js`, `covers-8bit.js`, `art-8bit.js`, `start-8bit.js`, `theme-monolith.js`, `hall-monolith.js`, `theme-canais.js`, `wall-canais.js`, `channel-canais.js`, `pages-canais.js`, `start-canais.js`, `stage-canais.js`, `scene-canais.js`, `arrow-keys.js`)
   - `icons.js`, `sounds.js`, `boot.js`, `gamepad.js` — ícones SVG, sons, tela de início e navegação por controle
   - `assets/`, `icon.png`, `favicon.ico`, `favicon.svg` — emblemas e ícones da janela
 - `assets/` — ícone oficial (`monolith.svg`, `monolith.png` e `monolith.ico`)
@@ -77,6 +79,6 @@ Suba `APP_VERSION` em `storage.py` e rode, na mesma pasta dos testes:
 python Launcher/tools/build_release.py
 ```
 
-O zip sai em `Launcher/dist/`. Anexe esse arquivo a uma Release do GitHub; não compacte a pasta `Launcher/` à mão, porque ela contém seus dados pessoais em `data/`.
+O zip sai em `Launcher/dist/`. Anexe esse arquivo a uma Release do GitHub com a tag da mesma versão (como `v1.1.0`), porque é por ela que o app avisa quem já usa; não compacte a pasta `Launcher/` à mão, porque ela contém seus dados pessoais em `data/`.
 
 A documentação técnica completa está em [`ESPECIFICACAO.md`](ESPECIFICACAO.md).

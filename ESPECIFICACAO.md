@@ -9,7 +9,7 @@ Documento técnico e funcional de ponta a ponta do **Monolith**, um launcher de 
 O **Monolith** é um hub unificado de jogos de emulação projetado para oferecer a experiência visual e tátil de um cliente desktop moderno (inspirado em Steam, Playnite, Nintendo Switch, Nintendo 3DS e PS5) mantendo simplicidade radical na arquitetura:
 
 - **Zero dependências externas**: backend 100% em **Python 3 (biblioteca padrão)** e frontend 100% em **HTML5, CSS3 e JavaScript puro** (sem Node.js, Electron, React, bancos de dados ou instaladores).
-- **100% local e offline-first**: nenhum login, conta ou dependência de nuvem. A internet é usada apenas de forma opcional e assíncrona para buscar capas e sinopses de jogos.
+- **100% local e offline-first**: nenhum login, conta ou dependência de nuvem. A internet é usada apenas de forma opcional e assíncrona para buscar capas e sinopses de jogos e para saber se há versão nova do app.
 - **Portabilidade total**: nenhum caminho pessoal fixo no código. Todo caminho gravado em `config.json` é armazenado de forma relativa à raiz do projeto sempre que possível, permitindo mover a pasta inteira para outro disco ou PC sem perder a biblioteca.
 - **Desempenho silencioso**: rastreamento de tempo de jogo orientado a eventos do sistema operacional (`proc.wait()`, 0% CPU em idle), navegação por controle suspensa quando não há gamepad conectado (0% CPU) e animações compostas puramente na GPU (`transform` / `opacity`).
 
@@ -26,7 +26,7 @@ O **Monolith** é um hub unificado de jogos de emulação projetado para oferece
 | **Extração de Arquivos** | Nativa para `.zip` (`zipfile` do Python) e via `tar` nativo do Windows para `.7z` e `.rar` |
 | **Seletor de Arquivos** | `tkinter` (incluso na instalação padrão do Python para Windows) |
 | **Dependências `pip` / `npm`** | Nenhuma para usar o app; PyInstaller só para montar o zip de download |
-| **Rede** | Opcional (apenas para busca automática de capas e sinopses) |
+| **Rede** | Opcional (busca automática de capas e sinopses e aviso de versão nova) |
 
 ### 2.2 Monolith Android (Companion App — `LauncherAndroid/`)
 > O app Android é um projeto separado e **não faz parte desta pasta `Launcher/`**; esta seção descreve apenas seus requisitos.
@@ -89,7 +89,14 @@ flowchart LR
 - **Atualização**: `codeMtime` usa a data do `Monolith.exe`.
 - **Conferência**: o script monta tudo em uma pasta temporária, só com o código, e não gera o zip se faltar arquivo da interface, se houver dado pessoal ou se algum arquivo (inclusive o código compactado no `.exe`) contiver caminhos do computador de quem gerou.
 
-O número da versão fica em `APP_VERSION` (`storage.py`) e aparece nas propriedades do `.exe` e em `/api/health`. Nas duas versões, se a pasta não permitir gravação (como Arquivos de Programas), o app avisa e fecha.
+O número da versão fica em `APP_VERSION` (`storage.py`) e aparece nas propriedades do `.exe` e em `/api/health`. Nas duas versões do app (pelo código e empacotada), se a pasta não permitir gravação (como Arquivos de Programas), o app avisa e fecha.
+
+### 3.4 Aviso de Versão Nova
+- **Consulta (`updates.py`)**: ao abrir, a janela pede `GET /api/update` e o servidor lê a última Release pública do repositório na API do GitHub, sem enviar nada do usuário. A resposta vale por 6 horas (5 minutos se falhar). Sem internet ou com resposta estranha, nada aparece.
+- **Aviso (`js/update.js`)**: se a versão publicada for maior que `APP_VERSION`, uma janela aparece quando a tela está livre: depois da tela de início, sem outra janela aberta e sem jogo rodando. **Abrir página de download** usa o navegador padrão; **Pular esta versão** guarda `updateSkipped`; fechar com `Esc`, `✕` ou `B` deixa para a próxima abertura.
+- **Aparência**: mostra a versão em uso, liga ou desliga a consulta (`updateCheck`) e, havendo versão nova, mantém o botão **Baixar a versão X**, mesmo que ela tenha sido pulada.
+- O app não baixa nem instala nada. O endereço aberto é fixo no código e só números de versão são aceitos da resposta.
+- O aviso depende da tag da Release: ela precisa ter o formato `v1.2.3`, igual ao `APP_VERSION` do zip anexado.
 
 ---
 
@@ -113,6 +120,7 @@ O número da versão fica em `APP_VERSION` (`storage.py`) e aparece nas propried
 | `saves_media.py` | Detecção de pastas de saves e screenshots por emulador, compactação `.zip`, limite de 3 backups e restauração segura |
 | `themes.py` | Registro dos temas e das cores de cada um, com validação e conversão das preferências salvas antes da separação entre tema e cor |
 | `presets.py` | Catálogo de 14 presets prontos de consoles adicionais e detecção automática por extensão / manifesto / Title ID |
+| `updates.py` | Consulta da última versão publicada no GitHub e comparação com `APP_VERSION` (seção 3.4) |
 | `file_picker.py` | Processo isolado para seletores nativos do Windows (arquivos, imagens, pastas) |
 | `tests/test_metadata_bios.py` | Testes offline da escolha de artigo (títulos, tipo de item, ano, gêneros, falha de rede) e da checagem de BIOS em pastas temporárias |
 | `tests/test_smoke.py` | Suíte automatizada `unittest` (backend, temas e cores, backups máx. 3, screenshots, Hall da Fama, bloqueio de requisições de outros sites, integridade de ES Modules/CSS/SVG, zero emojis e portabilidade) |
@@ -175,6 +183,7 @@ O número da versão fica em `APP_VERSION` (`storage.py`) e aparece nas propried
 | `js/stage-canais.js` | Peças comuns do tema Canais: relógio único das animações, número dos canais, aparelhos e selos |
 | `js/scene-canais.js` | Desenhos do tema Canais por código: cenários, chiado e céu da previsão |
 | `js/modals.js` | Modais de List Picker, Editor de Listas, Integrar Emulador, Criar Console e Aparência |
+| `js/update.js` | Aviso de versão nova e a opção dele em Aparência |
 | `js/main.js` | Ponto de entrada (`<script type="module">`), navegação entre abas, tilt 3D, atalhos globais e heartbeat |
 
 ### 4.2 Separação entre Dados do Launcher e Biblioteca de Jogos
@@ -231,6 +240,8 @@ Preferências em `settings` (com valores padrão):
 | `crtLines` | `false` | Linhas de TV sobre a tela (só no tema `16bit`) |
 | `pixelCoversColor` | `false` | Todas as capas em pixels com cor, e não só a escolhida (só no tema `8bit`) |
 | `bootIntro` | `true` | Tela de início ao abrir e após 3 minutos sem uso, em todos os temas. A antiga `titleScreen`, só do 16-bit, é convertida para esta ao carregar |
+| `updateCheck` | `true` | Perguntar ao GitHub, ao abrir, se há versão nova |
+| `updateSkipped` | vazio | Versão que o usuário escolheu pular, por exemplo `1.1.0` |
 
 ---
 
@@ -492,6 +503,7 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 | Rota | Descrição |
 | :--- | :--- |
 | `/api/health` | Status do servidor e `codeMtime` para detecção de atualização |
+| `/api/update` | Versão em uso, a mais nova publicada, se há atualização e se o usuário pulou essa versão |
 | `/api/library` | Snapshot completo da biblioteca (`?rescan=1` força nova varredura) |
 | `/api/cover/<gameId>` | Serve a capa local ou dispara busca automática em segundo plano |
 | `/api/screenshots/<gameId>/<fileName>` | Serve a screenshot diretamente da pasta `Arquivos/<Console>/Screenshots/<Jogo>/` |
@@ -499,7 +511,7 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 ### 7.2 Rotas `POST`
 | Grupo | Rotas |
 | :--- | :--- |
-| **Ciclo de Vida** | `/api/ping`, `/api/shutdown` |
+| **Ciclo de Vida** | `/api/ping`, `/api/shutdown`, `/api/update/open` (abre a página de download no navegador padrão) |
 | **Execução & Pastas** | `/api/launch/game`, `/api/launch/emulator`, `/api/open-folder` |
 | **Listas & Layouts** | `/api/lists/create`, `/api/lists/update`, `/api/lists/delete`, `/api/lists/toggle-game`, `/api/home-layout`, `/api/sidebar-layout` |
 | **Configurações** | `/api/settings`, `/api/settings/library-root` |
@@ -541,6 +553,7 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 | Checagem de BIOS de um novo emulador | `bios_check.py` (`check_console` e uma função `check_<emulador>`), `web/js/emulators-manage.js` (`renderBiosStatus`) |
 | Regra de detecção de saves ou prints | `saves_media.py` |
 | Nova versão para download | Subir `APP_VERSION` em `storage.py` e rodar `python Launcher/tools/build_release.py`; o zip sai em `Launcher/dist/` (ignorado pelo Git) |
+| Aviso de versão nova | `updates.py` (repositório e consulta), `web/js/update.js` e `web/index.html` (`#update-modal`) |
 | Novo ícone vetorial da interface | `web/icons.js` (`ICONS`) |
 | Ícone do aplicativo | Editar `build_svg` / `FACET_HALF_WIDTH` em `tools/render_icons.py` e rodar `python Launcher/tools/render_icons.py` (use `--preview` para conferir antes); se a geometria mudar, ajustar também o SVG da tela de início em `web/index.html` (`#boot-intro`) |
 | Tela de início | Regras em `web/boot.js`. Monolith: `web/index.html` (`#boot-intro`) e `web/css/06-stats-hof-boot.css` (seção *MONOLITH BOOT INTRO*). Outros temas: `web/js/start-16bit.js`, `web/js/start-8bit.js` e `web/js/start-canais.js` |
@@ -564,12 +577,13 @@ A partir da raiz do projeto, execute:
 python -m unittest discover -s Launcher/tests -v
 ```
 
-A suíte (36 testes) executa em poucos segundos em diretórios temporários isolados (sem tocar seus dados reais) e valida:
+A suíte (40 testes) executa em poucos segundos em diretórios temporários isolados (sem tocar seus dados reais) e valida:
 - Gravação de sessões, tempo de jogo, Hall da Fama e preferências (`bootIntro`, `cover3dEffect`, `theme`, `colors`, `crtLines`, `pixelCoversColor`), conversão das preferências antigas, e toda cor de cada tema aceita pelo servidor e com CSS próprio.
 - Persistência de listas com chaves de ícones vetoriais.
 - Upload/banner/exclusão de screenshots por console (`Arquivos/<Console>/Screenshots/<Jogo>/`).
 - Backups por console com limite automático de **3 arquivos**, restauração e exclusão.
 - Rota de encerramento do servidor (`/api/shutdown`).
+- Aviso de versão nova sem rede: comparação de números, respostas inválidas, falta de internet, opção desligada, versão pulada e endereço fixo da página de download.
 - Caminhos e versão do app empacotado, seletor de arquivos com acentos no caminho e abertura do emulador quando o Windows recusa separá-lo do grupo de processos.
 - Bloqueio de requisições de outros sites: `Origin` externo ou `null`, porta errada, `Host` falso, `Sec-Fetch-Site: cross-site` e `Content-Type` diferente de JSON recebem `403` sem alterar `config.json` nem desligar o servidor; requisições da própria janela continuam aceitas.
 - Escolha do artigo da Wikipédia sem rede (títulos de ROM, séries descartadas, ano mais antigo, gêneros, falha de conexão não apaga dados) e checagem de BIOS do DuckStation, PCSX2 e da família yuzu em pastas temporárias, incluindo a cópia.

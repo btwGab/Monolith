@@ -11,6 +11,7 @@ import threading
 import time
 import urllib.parse
 import uuid
+import webbrowser
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,6 +31,7 @@ import themes  # noqa: E402
 import saves_media  # noqa: E402
 import scanner  # noqa: E402
 import storage  # noqa: E402
+import updates  # noqa: E402
 
 from installer import (  # noqa: E402
     ensure_console_in_config,
@@ -348,6 +350,7 @@ SERVER_CODE_MTIME = max(
         LAUNCHER_DIR / "presets.py",
         LAUNCHER_DIR / "themes.py",
         LAUNCHER_DIR / "saves_media.py",
+        LAUNCHER_DIR / "updates.py",
     )
     if p.exists()
 )
@@ -445,6 +448,10 @@ class LauncherHandler(SimpleHTTPRequestHandler):
                 "version": APP_VERSION,
                 "codeMtime": SERVER_CODE_MTIME,
             })
+            return
+
+        if path == "/api/update":
+            self.send_json({"ok": True, **updates.status(APP_VERSION, APP.state.get("settings", {}))})
             return
 
         if path == "/api/library":
@@ -550,6 +557,7 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         routes = {
             "/api/ping": lambda b: self.handle_ping(),
             "/api/shutdown": lambda b: self.handle_shutdown(),
+            "/api/update/open": lambda b: self.handle_update_open(),
             "/api/launch/game": self.handle_launch_game,
             "/api/launch/emulator": self.handle_launch_emulator,
             "/api/open-folder": self.handle_open_folder,
@@ -604,6 +612,13 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         with SESSIONS_LOCK:
             running = list(ACTIVE_SESSIONS.keys())
         self.send_json({"ok": True, "runningGameIds": running})
+
+    def handle_update_open(self):
+        # The user's own browser: the app window has a separate profile, with no logins or downloads.
+        if webbrowser.open(updates.RELEASES_PAGE):
+            self.send_json({"ok": True})
+        else:
+            self.send_json({"ok": False, "error": "Não deu para abrir o navegador."}, status=500)
 
     def handle_shutdown(self):
         flush_active_sessions()
@@ -1245,6 +1260,10 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             settings["crtLines"] = bool(body["crtLines"])
         if "pixelCoversColor" in body:
             settings["pixelCoversColor"] = bool(body["pixelCoversColor"])
+        if "updateCheck" in body:
+            settings["updateCheck"] = bool(body["updateCheck"])
+        if "updateSkipped" in body and updates.parse_version(body["updateSkipped"]):
+            settings["updateSkipped"] = str(body["updateSkipped"]).strip()
         APP.state["settings"] = settings
         save_state(APP.state)
         self.send_json({"ok": True, "settings": settings})

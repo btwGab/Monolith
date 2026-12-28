@@ -13,6 +13,7 @@ import { initTheme16 } from "./theme-16bit.js";
 import { initTheme8 } from "./theme-8bit.js";
 import { initThemeTv } from "./theme-canais.js";
 import { initThemeMonolith } from "./theme-monolith.js";
+import { initUpdateNotice } from "./update.js";
 import {
   openListPickerModal, closeListPickerModal, renderListPickerItems,
   openListEditorModal, closeListEditorModal,
@@ -375,3 +376,4 @@ initTheme8();
 initThemeTv();
 initThemeMonolith(); // last: it leaves alone the hooks another theme has just set
 loadLibrary(false);
+initUpdateNotice();

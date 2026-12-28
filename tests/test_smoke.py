@@ -26,6 +26,7 @@ sys.path.insert(0, str(LAUNCHER_DIR))
 import server  # noqa: E402
 import storage  # noqa: E402
 import themes  # noqa: E402
+import updates  # noqa: E402
 
 
 def _get_handler_class():
@@ -373,6 +374,62 @@ class MonolithBackendTests(unittest.TestCase):
         self.h.get("/api/health")
         self.assertEqual(self.h.last_status, 200)
         self.assertTrue(self.h.last_payload["ok"])
+
+
+class UpdateCheckTests(unittest.TestCase):
+    """The new-version notice, without touching the network or the user's settings."""
+
+    def setUp(self):
+        fresh = mock.patch.dict(updates._last, {"version": None, "until": 0.0})
+        fresh.start()
+        self.addCleanup(fresh.stop)
+
+    def _answer(self, payload):
+        body = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
+        return mock.patch.object(updates.urllib.request, "urlopen", return_value=io.BytesIO(body))
+
+    def test_versions_compare_as_numbers(self):
+        with self._answer({"tag_name": "v1.10.0"}):
+            info = updates.status("1.9.3", {})
+        self.assertEqual((info["latest"], info["available"], info["skipped"]), ("1.10.0", True, False))
+        for current in ("1.10.0", "2.0.0"):
+            self.assertFalse(updates.status(current, {})["available"])
+        self.assertTrue(updates.status("1.9.3", {"updateSkipped": "1.10.0"})["skipped"])
+        self.assertFalse(updates.status("1.9.3", {"updateSkipped": "1.9.9"})["skipped"])
+
+    def test_bad_answers_and_no_internet_give_no_notice(self):
+        for payload in ({"tag_name": "v2.0.0<script>"}, {"message": "Not Found"}, ["x"], b"<html>"):
+            updates._last["until"] = 0.0
+            with self._answer(payload):
+                self.assertFalse(updates.status("1.0.0", {})["available"], payload)
+        updates._last["until"] = 0.0
+        with mock.patch.object(updates.urllib.request, "urlopen", side_effect=OSError("sem rede")) as call:
+            self.assertFalse(updates.status("1.0.0", {})["available"])
+            updates.status("1.0.0", {})
+            self.assertEqual(call.call_count, 1)  # waits before trying again
+
+    def test_turned_off_never_asks(self):
+        with mock.patch.object(updates.urllib.request, "urlopen") as call:
+            info = updates.status("1.0.0", {"updateCheck": False})
+        call.assert_not_called()
+        self.assertEqual((info["enabled"], info["available"]), (False, False))
+
+    def test_settings_and_download_page(self):
+        handler = _make_dummy_handler()
+        sent = []
+        handler.send_json = lambda payload, status=200: sent.append((status, payload))
+        with (
+            mock.patch.dict(server.APP.state, {"settings": {"updateCheck": True, "updateSkipped": ""}}),
+            mock.patch.object(server, "save_state"),
+        ):
+            handler.handle_settings({"updateCheck": False, "updateSkipped": "1.2.0"})
+            handler.handle_settings({"updateSkipped": "<b>"})
+        saved = sent[-1][1]["settings"]
+        self.assertEqual((saved["updateCheck"], saved["updateSkipped"]), (False, "1.2.0"))
+        with mock.patch.object(server.webbrowser, "open", return_value=True) as opened:
+            handler.handle_update_open()
+        opened.assert_called_once_with("https://github.com/btwGab/Monolith/releases/latest")
+        self.assertEqual(sent[-1], (200, {"ok": True}))
 
 
 class MonolithStaticAndPortabilityTests(unittest.TestCase):

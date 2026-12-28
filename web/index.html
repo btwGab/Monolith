@@ -450,6 +450,20 @@
             <span>Ver a tela de início</span>
           </button>
         </div>
+
+        <div class="form-field">
+          <label class="appearance-check-row">
+            <input type="checkbox" id="update-check-toggle" checked />
+            <div>
+              <strong>Avisar quando sair versão nova</strong>
+              <span id="update-check-note">Ao abrir, o Monolith pergunta ao GitHub qual é a mais nova. Nenhum dado seu é enviado.</span>
+            </div>
+          </label>
+          <button type="button" id="update-open-btn" class="btn btn-ghost hidden" style="align-self:flex-start; margin-top:8px;">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            <span></span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -501,6 +515,27 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- New version notice -->
+  <div id="update-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="update-modal-title">
+    <div class="modal-card modal-integrate">
+      <button id="update-modal-close" class="modal-close" title="Fechar (Esc)">✕</button>
+      <div class="modal-compact-header">
+        <h3 id="update-modal-title" class="icon-heading"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg> <span>Versão <span id="update-new"></span> disponível</span></h3>
+        <p class="modal-subtitle">Você usa a <span id="update-old"></span>. A página de download abre no seu navegador e mostra o que mudou.</p>
+      </div>
+      <div class="list-editor-form">
+        <p class="modal-subtitle">Para atualizar, feche o Monolith e extraia o zip novo por cima da pasta atual. Suas configurações e horas de jogo continuam lá.</p>
+        <div class="modal-actions">
+          <button type="button" id="update-skip-btn" class="btn btn-ghost">Pular esta versão</button>
+          <button type="button" id="update-download-btn" class="btn btn-primary">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            <span>Abrir página de download</span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
