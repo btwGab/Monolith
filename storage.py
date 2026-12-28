@@ -8,7 +8,7 @@ import sys
 import threading
 from pathlib import Path
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 # The release build (tools/build_release.py) runs as Monolith.exe: the interface files come
 # bundled in a folder of their own, while data/ always stays next to the program.
