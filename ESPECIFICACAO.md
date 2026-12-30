@@ -26,7 +26,7 @@ O **Monolith** é um hub unificado de jogos de emulação projetado para oferece
 | **Extração de Arquivos** | Nativa para `.zip` (`zipfile` do Python) e via `tar` nativo do Windows para `.7z` e `.rar` |
 | **Seletor de Arquivos** | `tkinter` (incluso na instalação padrão do Python para Windows) |
 | **Dependências `pip` / `npm`** | Nenhuma para usar o app; PyInstaller só para montar o zip de download |
-| **Rede** | Opcional (busca automática de capas e sinopses e aviso de versão nova) |
+| **Rede** | Opcional (busca automática de capas e sinopses, aviso e download de versão nova) |
 
 ### 2.2 Monolith Android (Companion App — `LauncherAndroid/`)
 > O app Android é um projeto separado e **não faz parte desta pasta `Launcher/`**; esta seção descreve apenas seus requisitos.
@@ -82,7 +82,7 @@ flowchart LR
    - Se o servidor já estava rodando (outra janela aberta) e o código não mudou, a nova janela apenas se conecta a ele, sem assumir o controle do seu ciclo de vida.
 
 ### 3.3 Versão Empacotada (`Monolith.exe`)
-`tools/build_release.py` gera `dist/Monolith-<versão>-windows.zip` com o PyInstaller (pasta com `Monolith.exe`, `_internal/` e `LEIA-ME.txt`), para quem não tem Python. O código é o mesmo; `storage.FROZEN` indica que está empacotado, e muda só isto:
+`tools/build_release.py` gera `dist/Monolith-<versão>-windows.zip` com o PyInstaller (pasta com `Monolith.exe`, `_internal-<versão>/` e `LEIA-ME.txt`), para quem não tem Python. O código é o mesmo; `storage.FROZEN` indica que está empacotado, e muda só isto:
 - **Caminhos**: a interface vem de dentro do pacote (`RESOURCE_DIR/web`) e `data/` fica ao lado do `Monolith.exe`. A raiz dos caminhos relativos continua sendo a pasta acima, então extrair uma versão nova por cima preserva os dados.
 - **Seletor de arquivos**: sem um Python separado, o `Monolith.exe` abre a si mesmo com `--picker` (`PICKER_COMMAND`).
 - **Emuladores**: o empacotador faz o Windows procurar DLLs na pasta do app, e os programas abertos herdariam isso; `restore_child_environment` desfaz antes de qualquer jogo abrir.
@@ -91,12 +91,20 @@ flowchart LR
 
 O número da versão fica em `APP_VERSION` (`storage.py`) e aparece nas propriedades do `.exe` e em `/api/health`. Nas duas versões do app (pelo código e empacotada), se a pasta não permitir gravação (como Arquivos de Programas), o app avisa e fecha.
 
-### 3.4 Aviso de Versão Nova
+### 3.4 Versão Nova: Aviso e Atualização
 - **Consulta (`updates.py`)**: ao abrir, a janela pede `GET /api/update` e o servidor lê a última Release pública do repositório na API do GitHub, sem enviar nada do usuário. A resposta vale por 6 horas (5 minutos se falhar). Sem internet ou com resposta estranha, nada aparece.
-- **Aviso (`js/update.js`)**: se a versão publicada for maior que `APP_VERSION`, uma janela aparece quando a tela está livre: depois da tela de início, sem outra janela aberta e sem jogo rodando. **Abrir página de download** usa o navegador padrão; **Pular esta versão** guarda `updateSkipped`; fechar com `Esc`, `✕` ou `B` deixa para a próxima abertura.
-- **Aparência**: mostra a versão em uso, liga ou desliga a consulta (`updateCheck`) e, havendo versão nova, mantém o botão **Baixar a versão X**, mesmo que ela tenha sido pulada.
-- O app não baixa nem instala nada. O endereço aberto é fixo no código e só números de versão são aceitos da resposta.
-- O aviso depende da tag da Release: ela precisa ter o formato `v1.2.3`, igual ao `APP_VERSION` do zip anexado.
+- **Aviso (`js/update.js`)**: se a versão publicada for maior que `APP_VERSION`, uma janela aparece quando a tela está livre: depois da tela de início, sem outra janela aberta e sem jogo rodando. **Atualizar agora** instala (só na versão empacotada; pelo código, o botão é **Abrir página de download**); **Novidades** abre a página da Release no navegador padrão; **Pular versão** guarda `updateSkipped`; fechar com `Esc`, `✕` ou `B` deixa para a próxima abertura.
+- **Aparência**: mostra a versão em uso, liga ou desliga a consulta (`updateCheck`) e, havendo versão nova, mantém o botão **Atualizar para a versão X** (ou **Baixar a versão X**, pelo código), mesmo que ela tenha sido pulada.
+- **Instalação (`self_update.py`)**: só começa com o clique do usuário e nunca com um jogo, cópia ou backup em andamento.
+  1. Baixa o zip, com progresso e **Cancelar**, e confere o tamanho e o SHA-256 publicados pelo GitHub. Sem esse SHA-256, o app só oferece a página de download.
+  2. Extrai a versão nova ao lado da atual: cada versão tem a sua pasta `_internal-<versão>`, e o programa entra como `Monolith.new.exe`. Um zip com qualquer arquivo fora do esperado é recusado inteiro.
+  3. Abre `Monolith.new.exe --finish-update <pid> <versão>`. Se ele não responder (antivírus, arquivo ruim), nada muda e o app continua aberto. Se responder, a janela fecha.
+  4. O programa novo substitui o `Monolith.exe` com uma única troca de nome: se faltar luz, o que está lá é uma versão inteira, a antiga ou a nova. Depois abre o app e confere se ele responde com a versão, a página e a biblioteca.
+  5. Se não abrir direito, a versão antiga volta com `config.json` e `state.json` como estavam, um aviso explica o que houve e aquela versão fica como pulada.
+  6. O app que ficou aberto apaga as sobras (`clean_leftovers`).
+- Os endereços da página e do download são montados com o repositório fixo no código. Da resposta do GitHub só valem o número da versão, o tamanho e o SHA-256.
+- **Compatibilidade**: quem chama o `--finish-update` é sempre uma versão mais antiga. As próximas versões precisam manter esse argumento, o `ready.json` e o formato do zip.
+- Tudo depende da Release: a tag precisa ter o formato `v1.2.3`, igual ao `APP_VERSION`, e o zip anexado precisa manter o nome gerado, `Monolith-1.2.3-windows.zip`.
 
 ---
 
@@ -121,6 +129,7 @@ O número da versão fica em `APP_VERSION` (`storage.py`) e aparece nas propried
 | `themes.py` | Registro dos temas e das cores de cada um, com validação e conversão das preferências salvas antes da separação entre tema e cor |
 | `presets.py` | Catálogo de 14 presets prontos de consoles adicionais e detecção automática por extensão / manifesto / Title ID |
 | `updates.py` | Consulta da última versão publicada no GitHub e comparação com `APP_VERSION` (seção 3.4) |
+| `self_update.py` | Atualização da versão empacotada: download conferido, troca do programa e volta automática (seção 3.4) |
 | `file_picker.py` | Processo isolado para seletores nativos do Windows (arquivos, imagens, pastas) |
 | `tests/test_metadata_bios.py` | Testes offline da escolha de artigo (títulos, tipo de item, ano, gêneros, falha de rede) e da checagem de BIOS em pastas temporárias |
 | `tests/test_smoke.py` | Suíte automatizada `unittest` (backend, temas e cores, backups máx. 3, screenshots, Hall da Fama, bloqueio de requisições de outros sites, integridade de ES Modules/CSS/SVG, zero emojis e portabilidade) |
@@ -183,7 +192,7 @@ O número da versão fica em `APP_VERSION` (`storage.py`) e aparece nas propried
 | `js/stage-canais.js` | Peças comuns do tema Canais: relógio único das animações, número dos canais, aparelhos e selos |
 | `js/scene-canais.js` | Desenhos do tema Canais por código: cenários, chiado e céu da previsão |
 | `js/modals.js` | Modais de List Picker, Editor de Listas, Integrar Emulador, Criar Console e Aparência |
-| `js/update.js` | Aviso de versão nova e a opção dele em Aparência |
+| `js/update.js` | Aviso de versão nova, progresso da atualização e a opção em Aparência |
 | `js/main.js` | Ponto de entrada (`<script type="module">`), navegação entre abas, tilt 3D, atalhos globais e heartbeat |
 
 ### 4.2 Separação entre Dados do Launcher e Biblioteca de Jogos
@@ -503,7 +512,8 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 | Rota | Descrição |
 | :--- | :--- |
 | `/api/health` | Status do servidor e `codeMtime` para detecção de atualização |
-| `/api/update` | Versão em uso, a mais nova publicada, se há atualização e se o usuário pulou essa versão |
+| `/api/update` | Versão em uso, a mais nova publicada, se há atualização, se dá para instalar, se o usuário pulou essa versão e o resultado da última atualização (uma vez só) |
+| `/api/update/progress` | Etapa e porcentagem da atualização em andamento |
 | `/api/library` | Snapshot completo da biblioteca (`?rescan=1` força nova varredura) |
 | `/api/cover/<gameId>` | Serve a capa local ou dispara busca automática em segundo plano |
 | `/api/screenshots/<gameId>/<fileName>` | Serve a screenshot diretamente da pasta `Arquivos/<Console>/Screenshots/<Jogo>/` |
@@ -511,7 +521,7 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 ### 7.2 Rotas `POST`
 | Grupo | Rotas |
 | :--- | :--- |
-| **Ciclo de Vida** | `/api/ping`, `/api/shutdown`, `/api/update/open` (abre a página de download no navegador padrão) |
+| **Ciclo de Vida** | `/api/ping`, `/api/shutdown`, `/api/update/open` (abre a página de download no navegador padrão), `/api/update/install`, `/api/update/cancel` |
 | **Execução & Pastas** | `/api/launch/game`, `/api/launch/emulator`, `/api/open-folder` |
 | **Listas & Layouts** | `/api/lists/create`, `/api/lists/update`, `/api/lists/delete`, `/api/lists/toggle-game`, `/api/home-layout`, `/api/sidebar-layout` |
 | **Configurações** | `/api/settings`, `/api/settings/library-root` |
@@ -553,7 +563,7 @@ Antes de qualquer rota, o servidor valida a origem da requisição (ver seção 
 | Checagem de BIOS de um novo emulador | `bios_check.py` (`check_console` e uma função `check_<emulador>`), `web/js/emulators-manage.js` (`renderBiosStatus`) |
 | Regra de detecção de saves ou prints | `saves_media.py` |
 | Nova versão para download | Subir `APP_VERSION` em `storage.py` e rodar `python Launcher/tools/build_release.py`; o zip sai em `Launcher/dist/` (ignorado pelo Git) |
-| Aviso de versão nova | `updates.py` (repositório e consulta), `web/js/update.js` e `web/index.html` (`#update-modal`) |
+| Aviso e instalação de versão nova | `updates.py` (repositório e consulta), `self_update.py` (instalação), `web/js/update.js` e `web/index.html` (`#update-modal`) |
 | Novo ícone vetorial da interface | `web/icons.js` (`ICONS`) |
 | Ícone do aplicativo | Editar `build_svg` / `FACET_HALF_WIDTH` em `tools/render_icons.py` e rodar `python Launcher/tools/render_icons.py` (use `--preview` para conferir antes); se a geometria mudar, ajustar também o SVG da tela de início em `web/index.html` (`#boot-intro`) |
 | Tela de início | Regras em `web/boot.js`. Monolith: `web/index.html` (`#boot-intro`) e `web/css/06-stats-hof-boot.css` (seção *MONOLITH BOOT INTRO*). Outros temas: `web/js/start-16bit.js`, `web/js/start-8bit.js` e `web/js/start-canais.js` |
@@ -583,7 +593,8 @@ A suíte (40 testes) executa em poucos segundos em diretórios temporários isol
 - Upload/banner/exclusão de screenshots por console (`Arquivos/<Console>/Screenshots/<Jogo>/`).
 - Backups por console com limite automático de **3 arquivos**, restauração e exclusão.
 - Rota de encerramento do servidor (`/api/shutdown`).
-- Aviso de versão nova sem rede: comparação de números, respostas inválidas, falta de internet, opção desligada, versão pulada e endereço fixo da página de download.
+- Aviso de versão nova sem rede: comparação de números, respostas inválidas, falta de internet, opção desligada, versão pulada e endereços fixos da página e do download.
+- Atualização em pasta temporária: download que não confere, zip com arquivos inesperados, troca do programa, volta da versão antiga com as configurações, limpeza das sobras e recusa com jogo ou tarefa em andamento.
 - Caminhos e versão do app empacotado, seletor de arquivos com acentos no caminho e abertura do emulador quando o Windows recusa separá-lo do grupo de processos.
 - Bloqueio de requisições de outros sites: `Origin` externo ou `null`, porta errada, `Host` falso, `Sec-Fetch-Site: cross-site` e `Content-Type` diferente de JSON recebem `403` sem alterar `config.json` nem desligar o servidor; requisições da própria janela continuam aceitas.
 - Escolha do artigo da Wikipédia sem rede (títulos de ROM, séries descartadas, ano mais antigo, gêneros, falha de conexão não apaga dados) e checagem de BIOS do DuckStation, PCSX2 e da família yuzu em pastas temporárias, incluindo a cópia.

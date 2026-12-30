@@ -33,7 +33,8 @@ Precisa do Windows 10 ou 11 e do Google Chrome ou do Microsoft Edge.
 O Monolith não vem com jogos, emuladores nem BIOS.
 
 COMO ATUALIZAR
-Feche o Monolith e extraia a versão nova por cima da antiga, na mesma pasta.
+Quando sair versão nova, o Monolith avisa: clique em Atualizar agora.
+Se preferir fazer à mão, feche o Monolith e extraia a versão nova por cima da antiga, na mesma pasta.
 NÃO apague a pasta data: é nela que ficam suas configurações, horas de jogo e listas,
 e também os jogos, se você não escolheu outra pasta para a biblioteca.
 """
@@ -71,6 +72,7 @@ def run_pyinstaller(tmp: Path, version: str) -> Path:
         [
             sys.executable, "-m", "PyInstaller", str(LAUNCHER_DIR / "launch.pyw"),
             "--name", "Monolith", "--onedir", "--windowed", "--noconfirm", "--clean", "--noupx",
+            "--contents-directory", f"_internal-{version}",
             "--log-level", "WARN",
             "--icon", str(LAUNCHER_DIR / "assets" / "monolith.ico"),
             "--version-file", str(version_file),
@@ -102,10 +104,15 @@ def packed_code(exe: Path):
             yield f"{exe.name}:{name}", archive.extract(name)
 
 
-def find_problems(app_dir: Path) -> list[str]:
+def find_problems(app_dir: Path, version: str) -> list[str]:
     problems = []
+    # Each version has a folder of its own, and self_update.py refuses a zip with anything else.
+    expected = {"Monolith.exe", "LEIA-ME.txt", f"_internal-{version}"}
+    found = {p.name for p in app_dir.iterdir()}
+    if found != expected:
+        problems.append(f"arquivos inesperados na raiz do pacote: {sorted(found ^ expected)}")
     source_web = {p.relative_to(LAUNCHER_DIR / "web") for p in (LAUNCHER_DIR / "web").rglob("*") if p.is_file()}
-    packed_web = app_dir / "_internal" / "web"
+    packed_web = app_dir / f"_internal-{version}" / "web"
     for rel in sorted(source_web):
         if not (packed_web / rel).is_file():
             problems.append(f"falta web/{rel.as_posix()}")
@@ -148,7 +155,7 @@ def main():
     version = read_version()
     with tempfile.TemporaryDirectory(prefix="monolith-build-") as tmp:
         app_dir = run_pyinstaller(Path(tmp).resolve(), version)
-        problems = find_problems(app_dir)
+        problems = find_problems(app_dir, version)
         if problems:
             sys.exit("Zip não criado:\n- " + "\n- ".join(problems))
         target = write_zip(app_dir, version)

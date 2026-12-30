@@ -16,7 +16,7 @@ Cliente desktop portátil para organizar sua coleção de consoles, emuladores, 
 - **Checagem de BIOS:** a aba Emuladores avisa quando falta a BIOS do PS1/PS2, as chaves e o firmware do Switch ou o firmware do PS3, mostra a pasta onde o emulador procura e copia o arquivo para lá se ele já estiver em outro lugar do PC.
 - **Gerenciador integrado:** adicione jogos (com extração inteligente de `.zip`/`.7z`/`.rar`), remova com segurança para a Lixeira, troque emuladores ou crie novos consoles a partir de 14 presets.
 - **Capas automáticas multi-fonte:** Tinfoil, GameTDB, Libretro Thumbnails e Wikipédia, além de upload local ou URL.
-- **Aviso de versão nova:** ao abrir, o app consulta a página de Releases e avisa se houver atualização, sem enviar nenhum dado seu. Dá para desligar em **Aparência**.
+- **Atualização com um clique:** ao abrir, o app consulta a página de Releases e avisa se houver versão nova, sem enviar nenhum dado seu. **Atualizar agora** baixa, confere, troca e abre de novo; se a nova não abrir direito, a antiga volta sozinha. Dá para desligar em **Aparência**.
 - **Seguro por padrão:** servidor acessível só pelo próprio PC (`127.0.0.1`) e que recusa requisições vindas de outros sites abertos no navegador.
 
 ## Requisitos
@@ -29,7 +29,7 @@ Cliente desktop portátil para organizar sua coleção de consoles, emuladores, 
 ### Baixar pronto (sem instalar o Python)
 1. Na página de [Releases](../../releases/latest), baixe `Monolith-<versão>-windows.zip`.
 2. Extraia o zip inteiro para uma pasta sua (como Documentos) e abra **`Monolith.exe`**. Se o Windows avisar que protegeu o computador, clique em **Mais informações** e **Executar assim mesmo**: o programa não tem assinatura digital paga.
-3. Para atualizar, feche o Monolith e extraia a versão nova por cima. Não apague a pasta `data/`, onde ficam suas configurações e horas de jogo.
+3. Quando sair versão nova, clique em **Atualizar agora** no aviso. Quem está na 1.1.0 ou anterior precisa atualizar à mão uma vez: feche o Monolith e extraia a versão nova por cima. Não apague a pasta `data/`, onde ficam suas configurações e horas de jogo.
 
 ### Pelo código
 1. Clone ou baixe este repositório em qualquer pasta do seu PC.
@@ -49,6 +49,7 @@ Todo o código fica isolado dentro da pasta `Launcher/`:
 - `saves_media.py` — screenshots e backup/restauração de saves
 - `themes.py` — temas do app e cores de cada um
 - `updates.py` — aviso de versão nova (última Release do GitHub)
+- `self_update.py` — botão Atualizar agora da versão com `Monolith.exe`
 - `presets.py` — catálogo de consoles e perfis de emuladores
 - `file_picker.py` — seletor nativo do Windows
 - `config.example.json` — modelo mínimo de configuração
@@ -79,6 +80,6 @@ Suba `APP_VERSION` em `storage.py` e rode, na mesma pasta dos testes:
 python Launcher/tools/build_release.py
 ```
 
-O zip sai em `Launcher/dist/`. Anexe esse arquivo a uma Release do GitHub com a tag da mesma versão (como `v1.1.0`), porque é por ela que o app avisa quem já usa; não compacte a pasta `Launcher/` à mão, porque ela contém seus dados pessoais em `data/`.
+O zip sai em `Launcher/dist/`. Anexe esse arquivo a uma Release do GitHub com a tag da mesma versão (como `v1.1.0`), e não mude o nome do zip, porque é por eles que o app avisa e atualiza quem já usa; não compacte a pasta `Launcher/` à mão, porque ela contém seus dados pessoais em `data/`.
 
 A documentação técnica completa está em [`ESPECIFICACAO.md`](ESPECIFICACAO.md).

@@ -511,6 +511,7 @@
   .modal-backdrop, .lightbox-backdrop { inset: var(--frame-top) var(--frame-side) var(--frame-bottom); background: color-mix(in srgb, var(--bg0) 84%, transparent); }
   .modal-card { background: var(--bg0); border: 4px solid var(--ink); box-shadow: inset 0 0 0 2px var(--bg0), inset 0 0 0 4px var(--mid); clip-path: var(--notch); padding: 28px; }
   .modal-card.modal-integrate { max-width: 680px; }
+  .update-bar { height: 16px; border: 2px solid var(--ink); border-radius: 0; background: var(--bg0); }
   .modal-close { position: absolute; top: 16px; right: 16px; z-index: 2; min-height: 32px; padding: 2px 8px; }
   .icon-heading { display: block; }
   .appearance-check-row, .list-picker-row, .theme-card, .color-card, .icon-choice, .preset-pick-btn, .emu-candidate-row, .emu-extract-status { padding: 12px; border: 2px solid var(--dim); cursor: pointer; }

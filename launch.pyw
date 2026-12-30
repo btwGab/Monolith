@@ -21,7 +21,14 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--picker"]:
     file_picker.main()
     sys.exit(0)
 
+if __name__ == "__main__" and FROZEN and sys.argv[1:2] == ["--finish-update"]:
+    # This is the new version, opened by the old one to take its place.
+    import self_update
+
+    sys.exit(self_update.finish(sys.argv[2:]))
+
 try:
+    import self_update  # noqa: E402
     import server  # noqa: E402
 except PermissionError:
     if os.name == "nt":
@@ -171,6 +178,30 @@ def maximize_app_window(pid: int, title: str = "Monolith", timeout: float = 15.0
         time.sleep(0.15)
 
 
+def close_window(proc: subprocess.Popen) -> None:
+    """Close the app window as its X button does; the program ends when the browser exits."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        WM_CLOSE = 0x0010
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def callback(hwnd, _lparam):
+            owner_pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner_pid))
+            if owner_pid.value == proc.pid and user32.IsWindowVisible(hwnd):
+                user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+            return True
+
+        user32.EnumWindows(callback, 0)
+    try:
+        proc.wait(8)
+    except subprocess.TimeoutExpired:
+        proc.terminate()
+
+
 def main():
     restore_child_environment()
     cfg = server.load_config()
@@ -222,6 +253,7 @@ def main():
             # maximize step finish first.
             maximizer.join()
         if owns_server:
+            self_update.close_app = lambda: close_window(proc)
             try:
                 proc.wait()
             finally:
@@ -233,9 +265,11 @@ def main():
         webbrowser.open(url)
         if owns_server:
             server.APP.last_ping = time.time()
+            closing = threading.Event()
+            self_update.close_app = closing.set
             try:
-                while time.time() - server.APP.last_ping < 30:
-                    time.sleep(2)
+                while time.time() - server.APP.last_ping < 30 and not closing.wait(2):
+                    pass
             finally:
                 server.flush_active_sessions()
                 if httpd:

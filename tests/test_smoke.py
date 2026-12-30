@@ -5,6 +5,7 @@ Run from repository root:
 """
 import base64
 import http.server
+import hashlib
 import importlib.util
 import io
 import json
@@ -17,6 +18,7 @@ import tempfile
 import time
 import unittest
 import xml.etree.ElementTree as ET
+import zipfile
 from html.parser import HTMLParser
 from unittest import mock
 
@@ -26,6 +28,7 @@ sys.path.insert(0, str(LAUNCHER_DIR))
 import server  # noqa: E402
 import storage  # noqa: E402
 import themes  # noqa: E402
+import self_update  # noqa: E402
 import updates  # noqa: E402
 
 
@@ -380,7 +383,7 @@ class UpdateCheckTests(unittest.TestCase):
     """The new-version notice, without touching the network or the user's settings."""
 
     def setUp(self):
-        fresh = mock.patch.dict(updates._last, {"version": None, "until": 0.0})
+        fresh = mock.patch.dict(updates._last, {"release": None, "until": 0.0})
         fresh.start()
         self.addCleanup(fresh.stop)
 
@@ -430,6 +433,136 @@ class UpdateCheckTests(unittest.TestCase):
             handler.handle_update_open()
         opened.assert_called_once_with("https://github.com/btwGab/Monolith/releases/latest")
         self.assertEqual(sent[-1], (200, {"ok": True}))
+
+
+    def test_package_needs_a_published_hash_and_a_fixed_address(self):
+        good = {
+            "name": "Monolith-2.0.0-windows.zip", "state": "uploaded", "size": 10, "digest": "sha256:" + "a" * 64,
+            "browser_download_url": "https://example.com/other.zip",
+        }
+        package = updates.find_package({"tag_name": "v2.0.0", "assets": [good]}, "2.0.0")
+        self.assertEqual(package, {
+            "url": "https://github.com/btwGab/Monolith/releases/download/v2.0.0/Monolith-2.0.0-windows.zip",
+            "sha256": "a" * 64, "size": 10,
+        })
+        for change in ({"digest": None}, {"size": 0}, {"size": 10**12}, {"state": "new"}, {"name": "x.zip"}):
+            answer = {"tag_name": "v2.0.0", "assets": [{**good, **change}]}
+            self.assertIsNone(updates.find_package(answer, "2.0.0"), change)
+
+
+class SelfUpdateTests(unittest.TestCase):
+    """Update agora: files only, in a temporary folder. Nothing is downloaded or opened."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.app = pathlib.Path(tmp.name).resolve() / "Monolith"
+        (self.app / "data" / "update").mkdir(parents=True)
+        self.archive = self.app / "data" / "update" / "package.zip"
+        values = {
+            "LAUNCHER_DIR": self.app, "DATA_DIR": self.app / "data", "RESOURCE_DIR": self.app / "_internal-1.0.0",
+            "WORK_DIR": self.app / "data" / "update", "RESULT_PATH": self.app / "data" / "update-result.json",
+            "CONFIG_PATH": self.app / "data" / "config.json", "STATE_PATH": self.app / "data" / "state.json",
+            "READY_PATH": self.app / "data" / "update" / "ready.json",
+            "MAIN_EXE": self.app / "Monolith.exe", "NEW_EXE": self.app / "Monolith.new.exe",
+            "OLD_EXE": self.app / "Monolith.old.exe", "SWAP_EXE": self.app / "Monolith.swap.exe",
+        }
+        for name, value in values.items():
+            patch = mock.patch.object(self_update, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        job = mock.patch.dict(self_update._job, {"phase": "idle", "percent": 0, "version": "", "error": ""})
+        job.start()
+        self.addCleanup(job.stop)
+        (self.app / "Monolith.exe").write_text("old")
+        (self.app / "_internal-1.0.0").mkdir()
+
+    def _zip(self, extra=()):
+        names = ["Monolith/Monolith.exe", "Monolith/LEIA-ME.txt", "Monolith/_internal-2.0.0/web/index.html", *extra]
+        with zipfile.ZipFile(self.archive, "w") as zf:
+            for name in names:
+                zf.writestr(name, "new")
+
+    def test_download_refuses_what_does_not_match(self):
+        body = b"x" * 100
+        good = {"url": "https://x", "size": 100, "sha256": hashlib.sha256(body).hexdigest()}
+        for package in ({**good, "size": 200}, {**good, "size": 50}, {**good, "sha256": "0" * 64}):
+            with mock.patch.object(self_update.urllib.request, "urlopen", return_value=io.BytesIO(body)):
+                with self.assertRaises(self_update.UpdateError):
+                    self_update.download(package, self.archive)
+        with mock.patch.object(self_update.urllib.request, "urlopen", return_value=io.BytesIO(body)):
+            self_update.download(good, self.archive)
+        self.assertEqual(self.archive.read_bytes(), body)
+
+    def test_unpack_puts_the_new_version_beside_the_old(self):
+        self._zip()
+        self_update.unpack(self.archive, "2.0.0")
+        self.assertEqual((self.app / "Monolith.exe").read_text(), "old")
+        self.assertEqual((self.app / "Monolith.new.exe").read_text(), "new")
+        self.assertTrue((self.app / "_internal-2.0.0" / "web" / "index.html").is_file())
+
+    def test_unpack_refuses_unexpected_files(self):
+        for name in (
+            "Monolith/data/state.json", "Monolith/_internal-2.0.0/../../../out.txt", "Monolith/_internal-1.0.0/a.dll",
+            "Monolith/_internal-2.0.0/C:/out.txt", "Monolith/extra.exe", "other/a.txt",
+        ):
+            self._zip([name])
+            with self.assertRaises(self_update.UpdateError, msg=name):
+                self_update.unpack(self.archive, "2.0.0")
+            self.assertFalse((self.app / "_internal-2.0.0").exists(), name)
+
+    def _finish(self, opens_well):
+        (self.app / "Monolith.new.exe").write_text("new")
+        (self.app / "data" / "config.json").write_text("{}")
+        opened = []
+
+        def check(_app, _version):
+            (self.app / "data" / "config.json").write_text("changed by the new version")
+            return opens_well
+
+        with (
+            mock.patch.object(self_update, "_process_handle", return_value=None),
+            mock.patch.object(self_update, "_open_program", side_effect=lambda exe: opened.append(pathlib.Path(exe).read_text())),
+            mock.patch.object(self_update, "opened_well", side_effect=check),
+            mock.patch.object(self_update, "_kill_tree"),
+        ):
+            code = self_update.finish(["1", storage.APP_VERSION])
+        return code, opened
+
+    def test_swap_keeps_the_new_version_when_it_opens(self):
+        self.assertEqual(self._finish(True), (0, ["new"]))
+        self.assertEqual(self_update.take_result(), {"version": storage.APP_VERSION, "ok": True})
+        self.assertIsNone(self_update.take_result())
+
+    def test_swap_brings_the_old_version_and_settings_back(self):
+        self.assertEqual(self._finish(False), (5, ["new", "old"]))
+        self.assertEqual((self.app / "Monolith.exe").read_text(), "old")
+        self.assertEqual((self.app / "data" / "config.json").read_text(), "{}")
+        self_update.write_json(self_update.RESULT_PATH, {"version": "0.0.1"})
+        self.assertFalse(self_update.take_result()["ok"])
+
+    def test_leftovers_go_away_and_the_rest_stays(self):
+        for name in ("_internal", "_internal-0.9.0", "_internal-mine", "Jogos"):
+            (self.app / name).mkdir()
+        for name in ("Monolith.new.exe", "Monolith.old.exe"):
+            (self.app / name).write_text("x")
+        with mock.patch.object(self_update, "FROZEN", True):
+            with mock.patch.object(sys, "executable", str(self.app / "Monolith.exe")):
+                self.assertTrue(self_update.remove_leftovers())
+        self.assertEqual(
+            sorted(p.name for p in self.app.iterdir()), ["Jogos", "Monolith.exe", "_internal-1.0.0", "_internal-mine", "data"]
+        )
+
+    def test_never_starts_with_a_game_or_task_running(self):
+        with server.TASKS:
+            self.assertTrue(server.something_is_running())
+            with self.assertRaises(self_update.UpdateError):
+                self_update.start({}, "2.0.0", server.something_is_running)
+        self.assertFalse(server.something_is_running())
+        self.assertEqual(self_update.job()["phase"], "idle")
+
+    def test_only_the_packaged_app_installs(self):
+        self.assertFalse(self_update.installable({"url": "x"}))
 
 
 class MonolithStaticAndPortabilityTests(unittest.TestCase):
@@ -573,11 +706,11 @@ class MonolithStaticAndPortabilityTests(unittest.TestCase):
             packaged = importlib.util.module_from_spec(spec)
             with (
                 mock.patch.object(sys, "frozen", True, create=True),
-                mock.patch.object(sys, "_MEIPASS", str(app / "_internal"), create=True),
+                mock.patch.object(sys, "_MEIPASS", str(app / "_internal-1.0.0"), create=True),
                 mock.patch.object(sys, "executable", str(app / "Monolith.exe")),
             ):
                 spec.loader.exec_module(packaged)
-            self.assertEqual(packaged.WEB_DIR, app / "_internal" / "web")
+            self.assertEqual(packaged.WEB_DIR, app / "_internal-1.0.0" / "web")
             self.assertEqual(packaged.DATA_DIR, app / "data")
             self.assertEqual(packaged.PICKER_COMMAND, [str(app / "Monolith.exe"), "--picker"])
 

@@ -1,5 +1,6 @@
 """Monolith local HTTP server, live playtime tracker, and REST API routes."""
 import base64
+import contextlib
 import json
 import mimetypes
 import os
@@ -31,6 +32,7 @@ import themes  # noqa: E402
 import saves_media  # noqa: E402
 import scanner  # noqa: E402
 import storage  # noqa: E402
+import self_update  # noqa: E402
 import updates  # noqa: E402
 
 from installer import (  # noqa: E402
@@ -102,6 +104,32 @@ SESSIONS_LOCK = threading.Lock()
 ACTIVE_SESSIONS: dict[str, dict] = {}
 COVER_FETCH_LOCKS: dict[str, threading.Lock] = {}
 COVER_LOCKS_GUARD = threading.Lock()
+
+
+class TaskCounter:
+    """How many tasks that must not be cut in half (copies, backups, settings) are running."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.count = 0
+
+    def __enter__(self):
+        with self._lock:
+            self.count += 1
+
+    def __exit__(self, *_exc):
+        with self._lock:
+            self.count -= 1
+
+
+TASKS = TaskCounter()
+UNCOUNTED_ROUTES = {"/api/ping", "/api/shutdown", "/api/update/open", "/api/update/install", "/api/update/cancel"}
+
+
+def something_is_running() -> bool:
+    """A game or a task that the app must not close on by itself."""
+    with SESSIONS_LOCK:
+        return bool(ACTIVE_SESSIONS) or TASKS.count > 0
 
 
 def try_fetch_cover(game: dict, console: dict) -> Path | None:
@@ -213,7 +241,8 @@ def track_playtime_session(game_id: str, proc: subprocess.Popen) -> None:
                     ACTIVE_SESSIONS.pop(game_id, None)
             record_playtime_seconds(game_id, elapsed, started_wall=s_wall, ended_wall=int(time.time()))
             if elapsed >= 5:
-                auto_backup_game_saves(game_id)
+                with TASKS:
+                    auto_backup_game_saves(game_id)
 
     threading.Thread(target=_waiter, name=f"playtime-{game_id}", daemon=True).start()
 
@@ -351,6 +380,7 @@ SERVER_CODE_MTIME = max(
         LAUNCHER_DIR / "themes.py",
         LAUNCHER_DIR / "saves_media.py",
         LAUNCHER_DIR / "updates.py",
+        LAUNCHER_DIR / "self_update.py",
     )
     if p.exists()
 )
@@ -451,7 +481,11 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/update":
-            self.send_json({"ok": True, **updates.status(APP_VERSION, APP.state.get("settings", {}))})
+            self.handle_get_update()
+            return
+
+        if path == "/api/update/progress":
+            self.send_json({"ok": True, **self_update.job()})
             return
 
         if path == "/api/library":
@@ -558,6 +592,8 @@ class LauncherHandler(SimpleHTTPRequestHandler):
             "/api/ping": lambda b: self.handle_ping(),
             "/api/shutdown": lambda b: self.handle_shutdown(),
             "/api/update/open": lambda b: self.handle_update_open(),
+            "/api/update/install": lambda b: self.handle_update_install(),
+            "/api/update/cancel": lambda b: self.handle_update_cancel(),
             "/api/launch/game": self.handle_launch_game,
             "/api/launch/emulator": self.handle_launch_emulator,
             "/api/open-folder": self.handle_open_folder,
@@ -603,7 +639,8 @@ class LauncherHandler(SimpleHTTPRequestHandler):
 
         handler = routes.get(path)
         if handler:
-            handler(body)
+            with contextlib.nullcontext() if path in UNCOUNTED_ROUTES else TASKS:
+                handler(body)
         else:
             self.send_json({"ok": False, "error": "Endpoint não encontrado"}, status=404)
 
@@ -612,6 +649,33 @@ class LauncherHandler(SimpleHTTPRequestHandler):
         with SESSIONS_LOCK:
             running = list(ACTIVE_SESSIONS.keys())
         self.send_json({"ok": True, "runningGameIds": running})
+
+    def handle_get_update(self):
+        result = self_update.take_result()
+        if result and not result["ok"]:
+            # The new version did not open here: do not offer it again at every start.
+            with STATE_LOCK:
+                APP.state.setdefault("settings", {})["updateSkipped"] = result["version"]
+                save_state_unlocked(APP.state)
+        info = updates.status(APP_VERSION, APP.state.get("settings", {}))
+        info["installable"] = self_update.installable(info.pop("package"))
+        self.send_json({"ok": True, **info, "result": result, "job": self_update.job()})
+
+    def handle_update_install(self):
+        info = updates.status(APP_VERSION, APP.state.get("settings", {}))
+        if not self_update.installable(info["package"]):
+            self.send_json({"ok": False, "error": "Não dá para instalar por aqui. Use a página de download."}, status=400)
+            return
+        try:
+            self_update.start(info["package"], info["latest"], is_busy=something_is_running)
+        except self_update.UpdateError as err:
+            self.send_json({"ok": False, "error": str(err)}, status=409)
+            return
+        self.send_json({"ok": True, **self_update.job()})
+
+    def handle_update_cancel(self):
+        self_update.cancel()
+        self.send_json({"ok": True})
 
     def handle_update_open(self):
         # The user's own browser: the app window has a separate profile, with no logins or downloads.
@@ -1951,6 +2015,8 @@ def start_background_tasks() -> None:
     """Call once wherever a server is started: launch.pyw (the shortcut) builds
     its own server and never goes through run_server."""
     threading.Thread(target=metadata_refresh_worker, name="metadata-refresh", daemon=True).start()
+    if FROZEN:
+        threading.Thread(target=self_update.clean_leftovers, name="update-leftovers", daemon=True).start()
 
 
 def run_server(port: int | None = None):
